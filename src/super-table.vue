@@ -207,6 +207,8 @@
           :primary-key-field-name="getPrimaryKeyFieldName()"
           :language-code-field="translationConfig.languageCodeField"
           :column-displays="(layoutOptions as any)?.columnDisplays"
+          :relational-plan="relationalPlans[header.value]"
+          :foreign-key="plannedForeignKey(item, header.value)"
           @update="updateFieldValue"
           @save="autoSaveEdits"
         />
@@ -287,6 +289,7 @@ import { filterValidFields, filterValidColumnDisplays } from './utils/fieldValid
 import { splitLanguageSuffix, stripLanguageSuffix } from './utils/displayHeuristics';
 import { useTableApi } from './composables/api';
 import { useAliasFields } from './composables/useAliasFields';
+import { appendAliasKeys } from './utils/planRelationalColumns';
 import { useLanguageSelector } from './composables/useLanguageSelector';
 import { useTableSort } from './composables/useTableSort';
 import { useTableEdits } from './composables/useTableEdits';
@@ -502,11 +505,20 @@ const columnDisplaysRef = computed(() =>
   )
 );
 
-const { aliasedFields, aliasQuery, getFromAliasedItem } = useAliasFields(
-  fieldsForAliasing,
-  collection,
-  columnDisplaysRef
-);
+// Issue #63: with the stores and the read check, top-level many-to-one columns
+// are planned (permission-gated label fields + a scalar FK alias in aliasQuery).
+const { aliasedFields, aliasQuery, getFromAliasedItem, relationalAlias, relationalPlans } =
+  useAliasFields(fieldsForAliasing, collection, columnDisplaysRef, {
+    fieldsStore,
+    relationsStore,
+    canRead: permissions.canRead,
+  });
+
+/** Issue #63: raw foreign key of a planned column, read from its FK alias (else undefined). */
+function plannedForeignKey(item: Item, column: string): unknown {
+  const fkAlias = relationalPlans.value[column]?.fkAlias;
+  return fkAlias ? item[fkAlias] : undefined;
+}
 
 // Must be declared after `fields` / `hasTranslationFields` so the watcher
 // inside `useTranslationLanguages` doesn't touch them before initialisation
@@ -561,10 +573,13 @@ const fieldsWithRelational = computed(() => {
     props.collection,
     'translations'
   )?.[0]?.collection;
-  return permissions.sanitizeFields(props.collection, adjustedFields, {
+  const sanitizedFields = permissions.sanitizeFields(props.collection, adjustedFields, {
     translationsCollection,
     accessibleLanguages: effectiveAccessibleLanguages.value,
   });
+  // Issue #63: FK alias keys go after the gate — sanitize would drop them as
+  // unknown fields, and Directus requires every alias key in `fields`.
+  return appendAliasKeys(sanitizedFields, relationalAlias.value);
 });
 
 // Table headers with relational field support

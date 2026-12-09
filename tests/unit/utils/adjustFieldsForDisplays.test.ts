@@ -46,11 +46,9 @@ describe('adjustFieldsForDisplays — override path', () => {
       useCollection: () => ({ primaryKeyField: { value: { field: 'id' } } }),
     }));
     const { adjustFieldsForDisplays } = await import('@/utils/adjustFieldsForDisplays');
-    const result = adjustFieldsForDisplays(
-      ['title'],
-      'parent',
-      { title: { template: '{{title}}' } }
-    );
+    const result = adjustFieldsForDisplays(['title'], 'parent', {
+      title: { template: '{{title}}' },
+    });
     expect(result).toContain('title');
   });
 
@@ -77,11 +75,9 @@ describe('adjustFieldsForDisplays — override path', () => {
       useCollection: () => ({ primaryKeyField: { value: { field: 'id' } } }),
     }));
     const { adjustFieldsForDisplays } = await import('@/utils/adjustFieldsForDisplays');
-    const result = adjustFieldsForDisplays(
-      ['author'],
-      'parent',
-      { author: { template: '{{first_name}} {{last_name}}' } }
-    );
+    const result = adjustFieldsForDisplays(['author'], 'parent', {
+      author: { template: '{{first_name}} {{last_name}}' },
+    });
     expect(result).toEqual(expect.arrayContaining(['author.first_name', 'author.last_name']));
   });
 });
@@ -185,11 +181,7 @@ describe('adjustFieldsForDisplays — override branch M2M validation (issue #55)
       useExtensions: () => ({ displays: { value: [] } }),
     }));
     const { adjustFieldsForDisplays } = await import('@/utils/adjustFieldsForDisplays');
-    const result = adjustFieldsForDisplays(
-      ['tags'],
-      'parent',
-      { tags: { template: '{{name}}' } }
-    );
+    const result = adjustFieldsForDisplays(['tags'], 'parent', { tags: { template: '{{name}}' } });
     // `name` does not exist on `tags` (the target) → must NOT appear in the path
     expect(result).not.toContain('tags.tag_id.name');
     expect(result).not.toContain('tags.name');
@@ -227,11 +219,7 @@ describe('adjustFieldsForDisplays — override branch M2M validation (issue #55)
       useExtensions: () => ({ displays: { value: [] } }),
     }));
     const { adjustFieldsForDisplays } = await import('@/utils/adjustFieldsForDisplays');
-    const result = adjustFieldsForDisplays(
-      ['tags'],
-      'parent',
-      { tags: { template: '{{label}}' } }
-    );
+    const result = adjustFieldsForDisplays(['tags'], 'parent', { tags: { template: '{{label}}' } });
     expect(result).toContain('tags.tag_id.label');
   });
 });
@@ -291,7 +279,11 @@ describe('adjustFieldsForDisplays — M2A (issue #60)', () => {
               ];
             if (col === 'partners_catalog' && f === 'catalog_id')
               return [
-                { collection: 'partners_catalog', field: 'catalog_id', related_collection: 'catalog' },
+                {
+                  collection: 'partners_catalog',
+                  field: 'catalog_id',
+                  related_collection: 'catalog',
+                },
               ];
             return [];
           },
@@ -327,5 +319,83 @@ describe('adjustFieldsForDisplays — M2A (issue #60)', () => {
     expect(result).not.toContain('treatment.item');
     expect(result).not.toContain('treatment.id');
     expect(result).toContain('treatment.collection');
+  });
+});
+
+describe('adjustFieldsForDisplays — owned M2O audit field (issue #63)', () => {
+  function mockStores() {
+    vi.doMock('@directus/extensions-sdk', () => ({
+      useStores: () => ({
+        useFieldsStore: () => ({
+          getField: (col: string, f: string) => {
+            if (col === 'parent' && f === 'user_updated')
+              return { field: f, meta: { special: ['user-updated'] }, collection: 'parent' };
+            if (col === 'directus_users' && f === 'email') return { field: f, meta: {} };
+            if (col === 'directus_users' && f === 'user_updated')
+              return { field: f, meta: { special: ['user-updated'] }, collection: col };
+            return null;
+          },
+          getFieldsForCollection: () => [],
+        }),
+        useRelationsStore: () => ({
+          getRelationsForField: (col: string, f: string) =>
+            f === 'user_updated'
+              ? [{ collection: col, field: f, related_collection: 'directus_users' }]
+              : [],
+        }),
+      }),
+      useCollection: () => ({ primaryKeyField: { value: { field: 'id' } } }),
+    }));
+  }
+
+  it('expands a top-level override on an audit user field', async () => {
+    mockStores();
+    const { adjustFieldsForDisplays } = await import('@/utils/adjustFieldsForDisplays');
+    expect(
+      adjustFieldsForDisplays(['user_updated'], 'parent', {
+        user_updated: { template: '{{email}}' },
+      })
+    ).toEqual(['user_updated.email']);
+  });
+
+  it('leaves a writable integer FK with an override unexpanded', async () => {
+    vi.doMock('@directus/extensions-sdk', () => ({
+      useStores: () => ({
+        useFieldsStore: () => ({
+          getField: (col: string, f: string) =>
+            col === 'parent' && f === 'owner'
+              ? { field: f, type: 'integer', interface: 'input', meta: { special: [] } }
+              : col === 'people' && f === 'name'
+                ? { field: f, meta: {} }
+                : null,
+          getFieldsForCollection: () => [],
+        }),
+        useRelationsStore: () => ({
+          getRelationsForField: (col: string, f: string) =>
+            f === 'owner' ? [{ collection: col, field: f, related_collection: 'people' }] : [],
+        }),
+      }),
+      useCollection: () => ({ primaryKeyField: { value: { field: 'id' } } }),
+    }));
+    const { adjustFieldsForDisplays } = await import('@/utils/adjustFieldsForDisplays');
+    expect(
+      adjustFieldsForDisplays(['owner'], 'parent', { owner: { template: '{{name}}' } })
+    ).toEqual(['owner']);
+  });
+
+  it('keeps nested keys unchanged (override not expanded)', async () => {
+    mockStores();
+    const { adjustFieldsForDisplays } = await import('@/utils/adjustFieldsForDisplays');
+    expect(
+      adjustFieldsForDisplays(['project.user_updated'], 'parent', {
+        'project.user_updated': { template: '{{email}}' },
+      })
+    ).toEqual(['project.user_updated']);
+  });
+
+  it('leaves a non-overridden audit field unchanged', async () => {
+    mockStores();
+    const { adjustFieldsForDisplays } = await import('@/utils/adjustFieldsForDisplays');
+    expect(adjustFieldsForDisplays(['user_updated'], 'parent')).toEqual(['user_updated']);
   });
 });
