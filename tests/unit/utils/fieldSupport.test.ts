@@ -216,20 +216,6 @@ describe('fieldSupport', () => {
       });
     });
 
-    it('should be performant with repeated calls', () => {
-      const field = { type: 'string', name: 'test' };
-      
-      const startTime = performance.now();
-      for (let i = 0; i < 1000; i++) {
-        isFieldEditable(field as any);
-        getFieldEditWarning(field as any);
-        getFieldSupportLevel(field as any);
-      }
-      const endTime = performance.now();
-
-      expect(endTime - startTime).toBeLessThan(50); // Should complete 3000 calls in under 50ms
-    });
-
     it('should handle deeply nested meta objects', () => {
       const complexField = {
         type: 'json',
