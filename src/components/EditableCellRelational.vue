@@ -188,7 +188,7 @@
 import { computed, onBeforeMount, markRaw, ref } from 'vue';
 import type { Field, Item } from '@directus/types';
 import { useStores } from '@directus/extensions-sdk';
-import { get } from '@directus/utils';
+import { renderTokenTemplate as renderTemplate } from '../utils/renderTokenTemplate';
 import InlineEditPopover from './InlineEditPopover.vue';
 import BooleanToggleCell from './CellRenderers/BooleanToggleCell.vue';
 import SelectCell from './CellRenderers/SelectCell.vue';
@@ -688,39 +688,6 @@ const interfaceOptions = computed(() => {
 // Methods
 function getInterfaceType() {
   return props.field?.interface || props.field?.meta?.interface;
-}
-
-// Manual Template Rendering - Production Fix for render-display issue
-function renderTemplate(value: any, template: string): string {
-  if (!template || template === null || template === undefined) {
-    // No template - return formatted value
-    return value != null ? String(value) : '—';
-  }
-
-  if (!value) {
-    return '—';
-  }
-
-  // Handle object values for related fields
-  if (typeof value === 'object' && value !== null) {
-    // Resolve every token (including dotted paths like `role.name`) from the
-    // object; unresolved or null tokens render as an empty string.
-    const result = template.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_m, path: string) => {
-      const resolved = get(value, path);
-      if (resolved == null) return '';
-      // Primitive lists (e.g. a tags field) print as before ("Rot,Blau");
-      // objects and arrays containing objects render empty.
-      if (Array.isArray(resolved)) {
-        return resolved.every((r) => r == null || typeof r !== 'object') ? String(resolved) : '';
-      }
-      return typeof resolved === 'object' ? '' : String(resolved);
-    });
-
-    return result;
-  }
-
-  // Handle simple values - replace all template vars with the same value
-  return template.replace(/\{\{.*?\}\}/g, String(value));
 }
 
 function handleUpdate(value: any) {
