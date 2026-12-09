@@ -22,13 +22,13 @@ export default defineConfig({
         '**/*.config.*',
         '**/index.ts'
       ],
+      // Top-level keys: Vitest reads any nested key (e.g. `global`) as a file
+      // glob, which silently disabled these thresholds.
       thresholds: {
-        global: {
-          branches: 70,
-          functions: 70,
-          lines: 70,
-          statements: 70,
-        },
+        branches: 70,
+        functions: 70,
+        lines: 70,
+        statements: 70,
       },
     },
     // Performance settings for fast execution
@@ -37,8 +37,8 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      '@': resolve(__dirname, './src'),
-      '~': resolve(__dirname, './'),
+      '@': resolve(import.meta.dirname, './src'),
+      '~': resolve(import.meta.dirname, './'),
     },
   },
   define: {

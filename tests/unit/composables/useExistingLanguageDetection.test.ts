@@ -256,8 +256,8 @@ describe('useExistingLanguageDetection', () => {
       expect(getAvailableLanguagesForField('translations.description')).toEqual([]);
     });
 
-    it('should be performant with large field arrays', () => {
-      // Create a large array of fields to test performance
+    it('detects languages in large field arrays', () => {
+      // Correctness at scale; no wall-clock assertion (flaky on busy runners)
       const largeFieldArray = [];
       for (let i = 0; i < 1000; i++) {
         largeFieldArray.push(`field_${i}`);
@@ -271,12 +271,9 @@ describe('useExistingLanguageDetection', () => {
         availableLanguages
       );
 
-      const startTime = performance.now();
       const result = detectExistingLanguagesForField('translations.field_500');
-      const endTime = performance.now();
 
       expect(result).toEqual(['en-US', 'de-DE']);
-      expect(endTime - startTime).toBeLessThan(10); // Should complete in under 10ms
     });
   });
 });

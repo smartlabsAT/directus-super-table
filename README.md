@@ -250,7 +250,7 @@ super-layout-table/
 ## Development
 
 ### Prerequisites
-- Node.js 20.19+ or 22.13+ for development tooling (CI runs on 20.x and 22.x)
+- Node.js 22.22.2+ or 24.15+ for development tooling (CI runs on 22.x and 24.x)
 - pnpm package manager
 - Directus 11 and 12 (verified on 11.11.0 and 12.7.0)
 
@@ -297,7 +297,7 @@ Every push and pull request triggers automated quality validation:
 
 ```
 .github/workflows/
-├── ci.yml              # CI/CD pipeline (build, test, quality on Node 20.x & 22.x)
+├── ci.yml              # CI/CD pipeline (build, test, quality on Node 22.x & 24.x)
 ├── quality-checks.yml  # Type-check, lint, format, build (push/PR)
 ├── test.yml            # Vitest unit tests
 ├── pr-checks.yml       # PR-specific checks with auto-comments
