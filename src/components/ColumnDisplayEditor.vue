@@ -39,10 +39,8 @@
         Write the template with <code>{{ fieldToken }}</code> tokens.
         <template v-if="m2aHelp">
           For this Many-to-Any field use <code>{{ collectionToken }}</code> and
-          <code>{{ itemToken }}</code
-          >; add a <code>:lang</code> suffix to pin a nested-translation language (e.g.
-          <code>{{ langExampleToken }}</code
-          >).
+          <code>{{ itemToken }}</code>; add a <code>:lang</code> suffix to pin a nested-translation
+          language (e.g. <code>{{ langExampleToken }}</code>).
         </template>
       </div>
     </div>

@@ -472,8 +472,7 @@ export function adjustFieldsForDisplays(
                 if (junctionField && junctionCollection) {
                   const junctionFieldDef = fieldsStore.getField(junctionCollection, junctionField);
                   const targetCollection = junctionFieldDef?.schema?.foreign_key_table as
-                    | string
-                    | undefined;
+                    string | undefined;
                   if (targetCollection) {
                     const targetPk = getPrimaryKeyForCollection(targetCollection);
                     pkPath = `${fieldKey}.${junctionField}.${targetPk}`;
