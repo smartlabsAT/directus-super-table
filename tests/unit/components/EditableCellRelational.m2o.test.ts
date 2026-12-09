@@ -276,6 +276,39 @@ describe('EditableCellRelational — planned many-to-one columns (issue #63)', (
     expect(rd.props('value')).toEqual(assignee);
   });
 
+  it('display-user: renders inside a fixed-height wrapper so the avatar keeps the native size', async () => {
+    // The core user display sizes its avatar to 100% of its parent's height (the
+    // native table cell); without a definite height it grows to the image size.
+    const wrapper = await mountCell({
+      item: { id: 1, assignee: { id: 'u2', first_name: 'Ada' }, slt_fk_assignee: 'u2' },
+      fieldKey: 'assignee',
+      field: fields.assignee,
+      relationalPlan: plan('assignee', 'display-user', {
+        displayOptions: { display: 'avatar', circle: true },
+      }),
+      foreignKey: 'u2',
+    });
+    const box = wrapper.find('.plan-display');
+    expect(box.exists()).toBe(true);
+    expect(box.findComponent({ name: 'RenderDisplayStub' }).exists()).toBe(true);
+  });
+
+  it('display-scalar: the scalar display sits in a layout-transparent wrapper, not the sized one', async () => {
+    const wrapper = await mountCell({
+      item: { id: 1, category: 3, slt_fk_category: 3 },
+      fieldKey: 'category',
+      field: fields.category,
+      relationalPlan: plan('category', 'display-scalar', { displayOptions: { prefix: '#' } }),
+      foreignKey: 3,
+    });
+    expect(wrapper.find('.plan-display').exists()).toBe(false);
+    // display: contents keeps the core display as the flex item of the cell, so a
+    // long scalar value keeps its own ellipsis (the sized wrapper would clip it).
+    const passthrough = wrapper.find('.plan-display-passthrough');
+    expect(passthrough.exists()).toBe(true);
+    expect(passthrough.findComponent({ name: 'RenderDisplayStub' }).exists()).toBe(true);
+  });
+
   it('display-user: fills the user id from the FK when only the avatar was readable', async () => {
     const assignee = { avatar: { id: 'f1', modified_on: '2026-12-01T10:00:00Z' } };
     const wrapper = await mountCell({

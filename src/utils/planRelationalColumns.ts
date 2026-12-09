@@ -135,7 +135,8 @@ interface ColumnDecision {
 }
 
 const USERS_COLLECTION = 'directus_users';
-const USER_DISPLAY = 'user';
+/** Core display that renders a related user (avatar, name, popover). */
+export const USER_DISPLAY = 'user';
 const PATH_SEPARATOR = '.';
 /** Separator before the numeric suffix of a de-duplicated alias key. */
 const ALIAS_SUFFIX_SEPARATOR = '_';
