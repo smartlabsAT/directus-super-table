@@ -21,4 +21,8 @@ describe('normalizeOutgoingSearch', () => {
     expect(normalizeOutgoingSearch('abc')).toBe('abc');
     expect(normalizeOutgoingSearch(' a ')).toBe(' a ');
   });
+  it('maps null/undefined to null (a cleared v-input emits null)', () => {
+    expect(normalizeOutgoingSearch(null)).toBe(null);
+    expect(normalizeOutgoingSearch(undefined)).toBe(null);
+  });
 });

@@ -787,7 +787,7 @@ watch(
   { immediate: true }
 );
 
-const onSearchInput = debounce((val: string) => {
+const onSearchInput = debounce((val: string | null) => {
   // Mirror native semantics: empty input is represented as null.
   const outgoing = normalizeOutgoingSearch(val);
   if ((search?.value ?? null) !== outgoing) {
