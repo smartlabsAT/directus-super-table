@@ -42,7 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `user_created.email` filter key, which Directus rejects (pre-existing). Top-level
   `translations.*` columns use a nested filter and are not affected; nested paths such as
   `topic.translations.title` are.
-- Nested relational columns such as `project.owner` show `—` (pre-existing).
+- Nested relational columns such as `project.owner` or `topic.translations.title` show no
+  value (pre-existing).
 - With row-level rules on `directus_users` (e.g. read access to the own record plus only
   `first_name` for others), Directus withholds the whole related user when any label
   field is not readable for that row; the column then shows the user id.
