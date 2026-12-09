@@ -207,6 +207,8 @@
           :primary-key-field-name="getPrimaryKeyFieldName()"
           :language-code-field="translationConfig.languageCodeField"
           :column-displays="(layoutOptions as any)?.columnDisplays"
+          :relational-plan="relationalPlans[header.value]"
+          :foreign-key="plannedForeignKey(item, header.value)"
           @update="updateFieldValue"
           @save="autoSaveEdits"
         />
@@ -505,12 +507,18 @@ const columnDisplaysRef = computed(() =>
 
 // Issue #63: with the stores and the read check, top-level many-to-one columns
 // are planned (permission-gated label fields + a scalar FK alias in aliasQuery).
-const { aliasedFields, aliasQuery, getFromAliasedItem, relationalAlias } = useAliasFields(
-  fieldsForAliasing,
-  collection,
-  columnDisplaysRef,
-  { fieldsStore, relationsStore, canRead: permissions.canRead }
-);
+const { aliasedFields, aliasQuery, getFromAliasedItem, relationalAlias, relationalPlans } =
+  useAliasFields(fieldsForAliasing, collection, columnDisplaysRef, {
+    fieldsStore,
+    relationsStore,
+    canRead: permissions.canRead,
+  });
+
+/** Issue #63: raw foreign key of a planned column, read from its FK alias (else undefined). */
+function plannedForeignKey(item: Item, column: string): unknown {
+  const fkAlias = relationalPlans.value[column]?.fkAlias;
+  return fkAlias ? item[fkAlias] : undefined;
+}
 
 // Must be declared after `fields` / `hasTranslationFields` so the watcher
 // inside `useTranslationLanguages` doesn't touch them before initialisation

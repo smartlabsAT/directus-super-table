@@ -123,6 +123,24 @@ function userDisplay(input: RelationalCellInput): RelationalCellValue {
 }
 
 /**
+ * Identity of the value a cell hands to `render-display`: the related row's key
+ * for an object (filled from the FK by the user display), the scalar itself for
+ * a scalar, undefined for text. Used as a vnode key so another related row
+ * remounts stateful core displays (the user popover caches the loaded user).
+ */
+export function relationalCellIdentity(
+  cell: RelationalCellValue,
+  targetPk: string | null
+): string | number | undefined {
+  if (cell.kind === 'scalar') return cell.value;
+  if (cell.kind === 'object') {
+    const id = cell.value[targetPk ?? USER_DEFAULT_PK];
+    return isScalar(id) ? id : undefined;
+  }
+  return undefined;
+}
+
+/**
  * Resolve what a many-to-one cell shows for the given mode (see issue #63,
  * decisions 1-4). Input objects are never mutated.
  */

@@ -74,74 +74,88 @@
     @prev-field="navigateToPrevCell"
   >
     <template #display="{ value }">
-      <!-- Use custom ColorCell for color fields -->
-      <ColorCell
-        v-if="
-          field?.interface === 'select-color' ||
-          field?.interface === 'color' ||
-          actualFieldKey.includes('color')
-        "
-        :value="value"
-        :item="item"
-        :field="actualFieldKey"
-        :edit-mode="props.editMode"
-        :alignment="props.align"
-      />
-      <!-- Use custom ImageCell for image fields -->
-      <ImageCell
-        v-else-if="
-          field?.interface === 'file-image' ||
-          field?.interface === 'file' ||
-          field?.interface === 'image' ||
-          (field?.type === 'uuid' &&
-            (actualFieldKey.includes('image') ||
-              actualFieldKey.includes('photo') ||
-              actualFieldKey.includes('picture')))
-        "
-        :value="value"
-        :item="item"
-        :field="actualFieldKey"
-        :alignment="align"
-      />
-      <!-- ABSOLUTE PRIORITY: Resolved display via override → field → heuristic chain -->
-      <!-- Issue #63: an override template is already rendered into `value`
-           (displayValue); re-evaluating it through related-values would read
-           the template tokens off a string. -->
-      <span v-if="resolvedDisplay.source === 'override'" class="template-display">{{
-        value != null ? String(value) : '—'
-      }}</span>
-      <render-display
-        v-else-if="resolvedDisplay.display !== null"
-        :value="value"
-        :display="resolvedDisplay.display"
-        :options="resolvedDisplay.options"
-        :interface="field?.interface"
-        :interface-options="field?.interfaceOptions"
-        :type="field?.type"
-        :collection="field?.collection"
-        :field="field?.field"
-      />
-      <!-- FALLBACK 1: Custom SelectCell for select-dropdown fields WITHOUT display template -->
-      <SelectCell
-        v-else-if="getInterfaceType() === 'select-dropdown'"
-        :value="value"
-        :options="interfaceOptions"
-        :field="actualFieldKey"
-      />
-      <!-- FALLBACK 2: Custom RelationalCell for relational fields WITHOUT display template -->
-      <RelationalCell
-        v-else-if="isRelationalInterface"
-        :value="value"
-        :field="actualFieldKey"
-        :item="item"
-        :primary-key-field-name="primaryKeyField"
-      />
-      <!-- FINAL FALLBACK: Raw value display for fields without any special handling -->
-      <span v-else class="raw-value">
-        {{ value != null ? String(value) : '—' }}
-      </span>
+      <!-- Issue #63: a planned many-to-one column shows its planned output; the
+           editor (and `value`) keep the scalar foreign key -->
+      <RelationalPlanCell v-if="plannedOutput" v-bind="plannedOutput" :field="field" />
+      <template v-else>
+        <!-- Use custom ColorCell for color fields -->
+        <ColorCell
+          v-if="
+            field?.interface === 'select-color' ||
+            field?.interface === 'color' ||
+            actualFieldKey.includes('color')
+          "
+          :value="value"
+          :item="item"
+          :field="actualFieldKey"
+          :edit-mode="props.editMode"
+          :alignment="props.align"
+        />
+        <!-- Use custom ImageCell for image fields -->
+        <ImageCell
+          v-else-if="
+            field?.interface === 'file-image' ||
+            field?.interface === 'file' ||
+            field?.interface === 'image' ||
+            (field?.type === 'uuid' &&
+              (actualFieldKey.includes('image') ||
+                actualFieldKey.includes('photo') ||
+                actualFieldKey.includes('picture')))
+          "
+          :value="value"
+          :item="item"
+          :field="actualFieldKey"
+          :alignment="align"
+        />
+        <!-- ABSOLUTE PRIORITY: Resolved display via override → field → heuristic chain -->
+        <!-- Issue #63: an override template is already rendered into `value`
+             (displayValue); re-evaluating it through related-values would read
+             the template tokens off a string. -->
+        <span v-if="resolvedDisplay.source === 'override'" class="template-display">{{
+          value != null ? String(value) : '—'
+        }}</span>
+        <render-display
+          v-else-if="resolvedDisplay.display !== null"
+          :value="value"
+          :display="resolvedDisplay.display"
+          :options="resolvedDisplay.options"
+          :interface="field?.interface"
+          :interface-options="field?.interfaceOptions"
+          :type="field?.type"
+          :collection="field?.collection"
+          :field="field?.field"
+        />
+        <!-- FALLBACK 1: Custom SelectCell for select-dropdown fields WITHOUT display template -->
+        <SelectCell
+          v-else-if="getInterfaceType() === 'select-dropdown'"
+          :value="value"
+          :options="interfaceOptions"
+          :field="actualFieldKey"
+        />
+        <!-- FALLBACK 2: Custom RelationalCell for relational fields WITHOUT display template -->
+        <RelationalCell
+          v-else-if="isRelationalInterface"
+          :value="value"
+          :field="actualFieldKey"
+          :item="item"
+          :primary-key-field-name="primaryKeyField"
+        />
+        <!-- FINAL FALLBACK: Raw value display for fields without any special handling -->
+        <span v-else class="raw-value">
+          {{ value != null ? String(value) : '—' }}
+        </span>
+      </template>
     </template>
   </InlineEditPopover>
+
+  <!-- Issue #63: display-only relational column (e.g. special m2o) rendered from its column plan -->
+  <div
+    v-else-if="plannedOutput"
+    class="editable-cell relational"
+    :style="{ textAlign: props.align || 'left' }"
+  >
+    <RelationalPlanCell v-bind="plannedOutput" :field="field" />
+  </div>
 
   <!-- M2A: render each junction row, with a block icon for rows whose target
        collection the current user cannot read -->
@@ -195,6 +209,7 @@ import SelectCell from './CellRenderers/SelectCell.vue';
 import ImageCell from './CellRenderers/ImageCell.vue';
 import RelationalCell from './CellRenderers/RelationalCell.vue';
 import ColorCell from './CellRenderers/ColorCell.vue';
+import RelationalPlanCell from './CellRenderers/RelationalPlanCell.vue';
 import TagCell from './TagCell.vue';
 import { isFieldEditable, getFieldEditWarning, getFieldSupportLevel } from '../utils/fieldSupport';
 import { pickHeuristic, isM2A } from '../utils/displayHeuristics';
@@ -206,6 +221,12 @@ import { resolveTranslationValue } from '../utils/resolveTranslationValue';
 import { renderBareTranslation } from '../utils/bareTranslationField';
 import { stripHtml } from '../utils/stripHtml';
 import { usePermissions } from '../composables/usePermissions';
+import type { RelationalColumnPlan } from '../utils/planRelationalColumns';
+import {
+  relationalCellIdentity,
+  resolveRelationalCell,
+  type RelationalCellValue,
+} from '../utils/relationLabel';
 
 const { useFieldsStore, useRelationsStore, useUserStore } = useStores();
 const fieldsStore = useFieldsStore();
@@ -231,6 +252,10 @@ const props = defineProps<{
   primaryKeyFieldName?: string;
   languageCodeField?: string;
   columnDisplays?: Record<string, { template: string; display?: string }>;
+  /** Issue #63: plan of a top-level many-to-one column (absent for every other column). */
+  relationalPlan?: RelationalColumnPlan;
+  /** Issue #63: the raw foreign key of a planned column (read from its FK alias). */
+  foreignKey?: unknown;
 }>();
 
 const emit = defineEmits<{
@@ -297,10 +322,64 @@ const storageKey = computed(() =>
   props.fieldKey.includes(':') ? props.fieldKey.split(':')[0] : props.fieldKey
 );
 
+/**
+ * Issue #63: scalar foreign key of a planned column — the FK alias passed by
+ * the parent, else the column value itself when the relation was not expanded
+ * (e.g. `fk-only`).
+ */
+const plannedForeignKey = computed<unknown>(() => {
+  const plan = props.relationalPlan;
+  if (!plan) return undefined;
+  const raw = props.item?.[plan.valuePath];
+  const scalar = raw !== null && typeof raw === 'object' ? undefined : raw;
+  return props.foreignKey ?? scalar;
+});
+
+/** What a planned column renders (null without a plan); see RelationalPlanCell. */
+interface PlannedOutput {
+  cell: RelationalCellValue;
+  /** The field's explicit display; the header's type default does not count. */
+  display: string | null;
+  options: Record<string, unknown>;
+  /** vnode key of the rendered value: another row/key remounts the display. */
+  displayKey?: string | number;
+}
+
+/**
+ * Issue #63: output of a planned many-to-one column. It reads only the
+ * reloaded item (never the mount cache), so a relation that comes back
+ * null/undefined with a null key shows the placeholder.
+ */
+const plannedOutput = computed<PlannedOutput | null>(() => {
+  const plan = props.relationalPlan;
+  if (!plan) return null;
+  // A pending inline edit changes only the key; the loaded related row is stale.
+  const pending = props.edits !== undefined;
+  const cell = resolveRelationalCell({
+    mode: plan.mode,
+    related: pending ? undefined : props.item?.[plan.valuePath],
+    fk: pending ? props.edits : plannedForeignKey.value,
+    targetPk: plan.targetPk,
+    template: plan.template ?? undefined,
+  });
+  return {
+    cell,
+    display: props.field?.meta?.display ?? null,
+    options: plan.displayOptions,
+    displayKey: relationalCellIdentity(cell, plan.targetPk),
+  };
+});
+
 const displayValue = computed(() => {
   // For edited values
   if (props.edits !== undefined) {
     return props.edits;
+  }
+
+  // Issue #63: a planned column's value is its scalar FK (what the inline
+  // editor edits); the cell shows `plannedOutput` instead.
+  if (props.relationalPlan) {
+    return plannedForeignKey.value;
   }
 
   // Translation sub-fields go through the centralised helper so a sibling
