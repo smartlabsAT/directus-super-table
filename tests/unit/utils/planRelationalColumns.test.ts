@@ -171,12 +171,27 @@ describe('classifyPath', () => {
     ).toBe('unreadable');
   });
 
-  it('unreadable: to-many relation missing from the role store', () => {
+  it('unverifiable: to-many relation hidden from the role store (e.g. back-FK unreadable)', () => {
+    const hidden = (relation: string): PlanOptions => ({
+      variant: { withoutRelations: [relation] },
+    });
     expect(
-      classify('notes', 'topic.translations.title', {
-        variant: { withoutRelations: ['topics_translations.topics_id'] },
-      })
-    ).toBe('unreadable');
+      classify('notes', 'topic.translations.title', hidden('topics_translations.topics_id'))
+    ).toBe('unverifiable');
+    expect(classify('notes', 'topic.comments.body', hidden('comments.topic'))).toBe('unverifiable');
+    expect(classify('notes', 'topic.tags.tags_id.name', hidden('topics_tags.topics_id'))).toBe(
+      'unverifiable'
+    );
+  });
+
+  it('unreadable: to-one relation missing from the role store', () => {
+    const hidden = (relation: string): PlanOptions => ({
+      variant: { withoutRelations: [relation] },
+    });
+    expect(classify('notes', 'topic.name', hidden('notes.topic'))).toBe('unreadable');
+    expect(classify('notes', 'owner.avatar.id', hidden('directus_users.avatar'))).toBe(
+      'unreadable'
+    );
   });
 
   it('unverifiable: files junction and M2A hops end the walk', () => {
@@ -440,6 +455,15 @@ describe('planRelationalColumns — planned columns', () => {
     });
     expect(result.fields).toEqual(['topic.name', 'topic.id']);
     expect(result.fieldsByColumn['topic.translations.title']).toEqual([]);
+  });
+
+  it('topic.translations.title sibling whose translations relation is hidden from the role store is kept', () => {
+    const result = plan(['topic', 'topic.translations.title'], {
+      variant: { withoutRelations: ['topics_translations.topics_id'] },
+    });
+    expect(result.plans.topic?.mode).toBe('label-heuristic');
+    expect(result.fieldsByColumn['topic.translations.title']).toEqual(['topic.translations.title']);
+    expect(result.fields).toEqual(['topic.name', 'topic.id', 'topic.translations.title']);
   });
 
   it('M2M sibling through the junction is kept', () => {

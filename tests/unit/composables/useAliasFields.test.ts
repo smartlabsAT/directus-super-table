@@ -131,6 +131,29 @@ describe('useAliasFields — issue #63 column planning', () => {
     }
   });
 
+  it('override on an M2O whose relation is hidden → its X.<sub> sibling is not requested', async () => {
+    const { useAliasFields, planning } = await setup({ withoutRelations: ['notes.owner'] });
+    // The role reads the FK only: directus_users and the relation are hidden from it.
+    const fkOnly = { ...planning, canRead: makeCanRead({ notes: ['id', 'owner'] }) };
+    for (const template of ['Kontakt: {{value}}', '{{email}}']) {
+      const overrides = { owner: { template } };
+      // Today's projection of the sibling requests the hidden target path (whole list 403).
+      const today = useAliasFields(['owner', 'owner.email'], 'notes', overrides);
+      expect(requestFields(today.aliasedFields.value)).toContain('owner.email');
+
+      for (const columns of [
+        ['owner', 'owner.email'],
+        ['owner.email', 'owner'],
+      ]) {
+        const result = useAliasFields(columns, 'notes', overrides, fkOnly);
+        expect(requestFields(result.aliasedFields.value)).toEqual(['owner']);
+        expect(result.aliasedFields.value['owner.email']?.fields).toEqual([]);
+        expect(result.relationalPlans.value).toEqual({});
+        expect(result.aliasQuery.value).toEqual({});
+      }
+    }
+  });
+
   it('without planning dependencies nothing is planned', async () => {
     const { useAliasFields } = await setup();
     const result = useAliasFields(['user_updated'], 'notes', {});

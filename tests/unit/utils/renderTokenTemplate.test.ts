@@ -33,4 +33,11 @@ describe('renderTokenTemplate', () => {
     expect(renderTokenTemplate('abc', '{{x}}-{{y}}')).toBe('abc-abc');
     expect(renderTokenTemplate(7, '#{{id}}')).toBe('#7');
   });
+
+  it('inserts a scalar value literally (no String.replace `$` patterns)', () => {
+    const rendered = renderTokenTemplate('a$&b', 'x {{v}} y');
+    expect(rendered).toBe('x a$&b y');
+    expect(rendered).not.toContain('{{');
+    expect(renderTokenTemplate("$`|$'", '[{{v}}]')).toBe("[$`|$']");
+  });
 });

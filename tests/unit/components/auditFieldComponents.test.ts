@@ -56,7 +56,8 @@ beforeEach(() => vi.clearAllMocks());
 
 describe('EditableCellRelational — audit override rendered once (issue #63)', () => {
   const renderDisplay = {
-    props: ['value', 'display'],
+    name: 'RenderDisplayStub',
+    props: ['value', 'display', 'options'],
     template: '<span class="rd" :data-display="display">{{ typeof value }}</span>',
   };
 
@@ -145,7 +146,44 @@ describe('EditableCellRelational — audit override rendered once (issue #63)', 
     expect(wrapper.findComponent({ name: 'InlineEditPopover' }).exists()).toBe(true);
   });
 
-  it('passes the FK (not the related label) to the editor for a writable FK', async () => {
+  // Issue #63 / Ruling 15: an override renders as plain text only when its
+  // display is absent or `related-values`; another stored display keeps the
+  // pre-#63 render-display path.
+  const accentField = {
+    collection: 'articles',
+    field: 'accent',
+    type: 'string',
+    interface: 'input',
+    meta: {},
+  };
+
+  it('renders an override without a display or with related-values as text, once', async () => {
+    for (const display of [undefined, 'related-values']) {
+      const wrapper = await mountCell({ id: 1, accent: '#008800' }, '{{value}}', accentField, {
+        columnDisplays: { accent: { template: '{{value}}', display } },
+      });
+      expect(wrapper.find('.rd').exists()).toBe(false);
+      expect(wrapper.text().split('#008800').length - 1).toBe(1);
+    }
+  });
+
+  it('renders an override with another stored display (color) through render-display', async () => {
+    const wrapper = await mountCell({ id: 1, accent: '#008800' }, '{{value}}', accentField, {
+      columnDisplays: { accent: { template: '{{value}}', display: 'color' } },
+    });
+    const rd = wrapper.findComponent({ name: 'RenderDisplayStub' });
+    expect(rd.exists()).toBe(true);
+    expect(rd.props('display')).toBe('color');
+    expect(rd.props('options')).toEqual({ template: '{{value}}' });
+    expect(rd.props('value')).toBe('#008800');
+    expect(wrapper.find('.template-display').exists()).toBe(false);
+  });
+
+  // Pre-existing behaviour, pinned only for this narrow case: the scalar FK
+  // replaces the single token, so the rendered template equals the raw key. A
+  // template with literal text around the token would reach the editor as that
+  // text (not pinned here).
+  it('an unplanned writable FK whose override template is a single token passes the raw FK as editor value', async () => {
     const fkField = {
       collection: 'articles',
       field: 'owner',
@@ -156,7 +194,6 @@ describe('EditableCellRelational — audit override rendered once (issue #63)', 
     const wrapper = await mountCell({ id: 1, owner: 7 }, '{{name}}', fkField, { editMode: true });
     const value = wrapper.findComponent({ name: 'InlineEditPopover' }).props('value');
     expect(String(value)).toBe('7');
-    expect(value).not.toBe('Ada');
   });
 });
 

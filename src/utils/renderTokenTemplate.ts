@@ -32,5 +32,8 @@ export function renderTokenTemplate(value: unknown, template: string | null | un
     });
   }
 
-  return template.replace(ANY_TOKEN_RE, String(value));
+  // A function replacer inserts the value literally (a string replacement would
+  // interpret `$&`, `$'` and `` $` `` inside the value).
+  const text = String(value);
+  return template.replace(ANY_TOKEN_RE, () => text);
 }

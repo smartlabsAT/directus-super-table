@@ -55,8 +55,9 @@ export interface PlannerRelationsStore {
 /**
  * Outcome of the path gate: `readable` (every hop confirmed, every segment
  * readable and existing), `unreadable` (a segment is unreadable or missing, or a
- * relation is missing from the role's store) or `unverifiable` (the walk reached
- * a hop it cannot inspect — files junction, M2A — after a readable prefix).
+ * to-one relation is missing from the role's store) or `unverifiable` (the walk
+ * reached a hop it cannot inspect — files junction, M2A, or a to-many hop whose
+ * relation the role's store hides — after a readable prefix).
  */
 export type PathAccess = 'readable' | 'unreadable' | 'unverifiable';
 
@@ -184,7 +185,12 @@ function walkPath(segments: string[], collection: string, gate: PathGate): PathA
       return kind === 'scalar' ? 'unreadable' : 'unverifiable';
     }
     const next = confirmedHopTarget(current, segment, kind, gate.relationsStore);
-    if (!next) return 'unreadable';
+    if (!next) {
+      // Directus hides a to-many relation from a role that cannot read its back-FK,
+      // yet may still serve the path: not verifiable, so kept as today. A to-one
+      // hop without its relation stays unreadable (planner paths are verified).
+      return TO_MANY_HOPS.has(kind) ? 'unverifiable' : 'unreadable';
+    }
     current = next;
   }
   return 'unreadable';
@@ -192,9 +198,10 @@ function walkPath(segments: string[], collection: string, gate: PathGate): PathA
 
 /**
  * Classifies `path` (relative to `collection`). Every segment up to the leaf must
- * exist in the schema and be readable; m2o, file, translations, O2M and M2M hops
- * must be confirmed by the role-filtered relations store. A hop that cannot be
- * inspected (files junction, M2A) ends the walk as `unverifiable`.
+ * exist in the schema and be readable; m2o and file hops must be confirmed by the
+ * role-filtered relations store. Translations, O2M and M2M hops are walked when
+ * the store confirms them; one it hides, or a hop that cannot be inspected (files
+ * junction, M2A), ends the walk as `unverifiable`.
  */
 export function classifyPath(collection: string, path: string, gate: PathGate): PathAccess {
   const segments = splitPathSegments(path);
@@ -374,7 +381,8 @@ function safePlanColumn(
  * Plans the selected columns: which top-level many-to-one columns render from a
  * relational plan, the request fields for every column, and the FK aliases.
  * Unplanned columns keep `baseFields(column)` unchanged, except an override on
- * an M2O whose relation is hidden (bare FK only, see `isOverrideOnHiddenRelation`);
+ * an M2O whose relation is hidden (bare FK only, see `isOverrideOnHiddenRelation`)
+ * and the selected siblings `X.<sub>` of such a root (not requested at all);
  * a selected sibling `X.<sub>` under a planned root `X` keeps it too, minus the
  * paths the gate classifies as `unreadable` (unverifiable paths stay, as today).
  */
@@ -403,6 +411,12 @@ export function planRelationalColumns(input: PlanRelationalColumnsInput): Relati
       continue;
     }
     const root = column.split(PATH_SEPARATOR)[0]!;
+    if (root !== column && columns.includes(root) && isOverrideOnHiddenRelation(root, input)) {
+      // A sibling `X.<sub>` of such a root crosses the hidden relation: requesting
+      // it would 403 the whole list, so it is not requested (its cell stays empty).
+      fieldsByColumn.set(column, []);
+      continue;
+    }
     const projection = baseFields(column);
     fieldsByColumn.set(
       column,

@@ -110,8 +110,9 @@
         <!-- ABSOLUTE PRIORITY: Resolved display via override → field → heuristic chain -->
         <!-- Issue #63: an override template is already rendered into `value`
              (displayValue); re-evaluating it through related-values would read
-             the template tokens off a string. -->
-        <span v-if="resolvedDisplay.source === 'override'" class="template-display">{{
+             the template tokens off a string. Another stored display (e.g.
+             color) still goes through render-display below. -->
+        <span v-if="rendersOverrideAsText" class="template-display">{{
           value != null ? String(value) : '—'
         }}</span>
         <render-display
@@ -584,6 +585,20 @@ const resolvedDisplay = computed<ResolvedDisplay>(() => {
   }
 
   return { display: null, options: {}, source: 'raw' };
+});
+
+/** Display id an override template renders through when none is stored with it. */
+const OVERRIDE_TEXT_DISPLAY = 'related-values';
+
+/**
+ * Issue #63: an override without a stored display (or with `related-values`)
+ * is already rendered into `displayValue`, so the cell shows that text. Any
+ * other stored display (e.g. `color`) keeps the pre-#63 render-display path.
+ */
+const rendersOverrideAsText = computed<boolean>(() => {
+  if (resolvedDisplay.value.source !== 'override') return false;
+  const display = props.columnDisplays?.[storageKey.value]?.display;
+  return !display || display === OVERRIDE_TEXT_DISPLAY;
 });
 
 // Check if field is editable using the field support utility
