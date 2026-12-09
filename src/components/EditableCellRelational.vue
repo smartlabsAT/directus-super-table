@@ -104,8 +104,14 @@
         :alignment="align"
       />
       <!-- ABSOLUTE PRIORITY: Resolved display via override → field → heuristic chain -->
+      <!-- Issue #63: an override template is already rendered into `value`
+           (displayValue); re-evaluating it through related-values would read
+           the template tokens off a string. -->
+      <span v-if="resolvedDisplay.source === 'override'" class="template-display">{{
+        value != null ? String(value) : '—'
+      }}</span>
       <render-display
-        v-if="resolvedDisplay.display !== null"
+        v-else-if="resolvedDisplay.display !== null"
         :value="value"
         :display="resolvedDisplay.display"
         :options="resolvedDisplay.options"
@@ -182,6 +188,7 @@
 import { computed, onBeforeMount, markRaw, ref } from 'vue';
 import type { Field, Item } from '@directus/types';
 import { useStores } from '@directus/extensions-sdk';
+import { get } from '@directus/utils';
 import InlineEditPopover from './InlineEditPopover.vue';
 import BooleanToggleCell from './CellRenderers/BooleanToggleCell.vue';
 import SelectCell from './CellRenderers/SelectCell.vue';
@@ -395,7 +402,10 @@ const displayValue = computed(() => {
       return renderTemplate(valueForTemplate, template);
     }
 
-    const cachedValue = relationalCache.value[props.fieldKey];
+    // The mount cache only covers a field that is not loaded (undefined); an
+    // explicit null (relation cleared) must show the placeholder.
+    const cachedValue =
+      valueForTemplate === undefined ? relationalCache.value[props.fieldKey] : undefined;
     if (cachedValue) {
       return renderTemplate(cachedValue, template);
     }
@@ -693,13 +703,17 @@ function renderTemplate(value: any, template: string): string {
 
   // Handle object values for related fields
   if (typeof value === 'object' && value !== null) {
-    let result = template;
-
-    // Replace template variables with actual values
-    Object.keys(value).forEach((key) => {
-      const regex = new RegExp(`\\{\\{\\s*${key}\\s*\\}\\}`, 'g');
-      const fieldValue = value[key];
-      result = result.replace(regex, fieldValue != null ? String(fieldValue) : '');
+    // Resolve every token (including dotted paths like `role.name`) from the
+    // object; unresolved or null tokens render as an empty string.
+    const result = template.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_m, path: string) => {
+      const resolved = get(value, path);
+      if (resolved == null) return '';
+      // Primitive lists (e.g. a tags field) print as before ("Rot,Blau");
+      // objects and arrays containing objects render empty.
+      if (Array.isArray(resolved)) {
+        return resolved.every((r) => r == null || typeof r !== 'object') ? String(resolved) : '';
+      }
+      return typeof resolved === 'object' ? '' : String(resolved);
     });
 
     return result;

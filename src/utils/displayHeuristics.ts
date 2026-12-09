@@ -118,7 +118,7 @@ export function stripLanguageSuffix(key: string): string {
   return splitLanguageSuffix(key).path;
 }
 
-interface RelationsStoreLike {
+export interface RelationsStoreLike {
   getRelationsForField: (
     collection: string,
     field: string
@@ -130,7 +130,7 @@ interface RelationsStoreLike {
   }>;
 }
 
-interface FieldsStoreLike {
+export interface FieldsStoreLike {
   getField: (
     collection: string | null,
     field: string
@@ -198,16 +198,28 @@ export function pickHeuristic(
   const target = resolveTargetCollection(field, relationsStore, fieldsStore);
   if (!target) return null;
 
-  if (target === 'directus_users') {
+  return heuristicTemplateForTarget(target, fieldsStore);
+}
+
+/**
+ * Target-specific part of the heuristic: the default display template for rows
+ * of `targetCollection` (users → name, files → title/filename, otherwise the
+ * first of name/title/label that exists). Null when nothing fits.
+ */
+export function heuristicTemplateForTarget(
+  targetCollection: string,
+  fieldsStore: FieldsStoreLike
+): string | null {
+  if (targetCollection === 'directus_users') {
     return '{{first_name}} {{last_name}}';
   }
 
-  if (target === 'directus_files') {
-    return fieldsStore.getField(target, 'title') ? '{{title}}' : '{{filename_download}}';
+  if (targetCollection === 'directus_files') {
+    return fieldsStore.getField(targetCollection, 'title') ? '{{title}}' : '{{filename_download}}';
   }
 
   for (const candidate of HEURISTIC_FALLBACK_FIELDS) {
-    if (fieldsStore.getField(target, candidate)) {
+    if (fieldsStore.getField(targetCollection, candidate)) {
       return `{{${candidate}}}`;
     }
   }

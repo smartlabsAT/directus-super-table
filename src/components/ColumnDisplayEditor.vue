@@ -62,6 +62,7 @@ import {
   resolveTargetCollection,
   stripLanguageSuffix,
 } from '../utils/displayHeuristics';
+import { ownedAuditUserTarget } from '../utils/relationPrimitives';
 import { resolveM2ARelation } from '../utils/resolveM2ARelation';
 import { useLanguageSelector } from '../composables/useLanguageSelector';
 import TemplateFieldPicker from './TemplateFieldPicker.vue';
@@ -98,7 +99,9 @@ onMounted(() => {
 // doesn't apply there).
 const pickerContext = computed(() => {
   if (!form.value.fieldKey) return null;
-  const rootField = stripLanguageSuffix(form.value.fieldKey).split('.')[0];
+  const strippedKey = stripLanguageSuffix(form.value.fieldKey);
+  const rootField = strippedKey.split('.')[0];
+  const isTopLevelKey = !strippedKey.includes('.');
   if (!rootField) return null;
   const fieldDef = fieldsStore.getField(props.collection, rootField);
   if (!fieldDef) return null;
@@ -120,6 +123,13 @@ const pickerContext = computed(() => {
     if (!related) return null;
     return { mode: 'relative' as const, relatedCollection: related };
   }
+  // Issue #63: owned M2O without a relational special (e.g. audit user fields).
+  // Only for a full top-level key: sub-columns like `user_updated.first_name`
+  // are scalar leaves and keep no picker.
+  const owned = isTopLevelKey
+    ? ownedAuditUserTarget(props.collection, rootField, relationsStore as any, fieldsStore as any)
+    : null;
+  if (owned) return { mode: 'relative' as const, relatedCollection: owned };
   return null;
 });
 
