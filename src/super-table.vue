@@ -1642,6 +1642,19 @@ v-icon.edit-toggle.active {
   justify-content: flex-end;
 }
 
+/* Displays such as `raw` and empty-value placeholders render bare text inside
+   the flex .cell-display, where text-align cannot move the flex item. `safe`
+   starts an overflowing text at the left instead of clipping both ends. */
+.table :deep(td.align-center .cell-display) {
+  justify-content: center;
+  justify-content: safe center;
+}
+
+.table :deep(td.align-right .cell-display) {
+  justify-content: flex-end;
+  justify-content: safe flex-end;
+}
+
 /* Force display-formatted and render-display to use full width for alignment */
 .table :deep(.display-formatted) {
   width: 100% !important;

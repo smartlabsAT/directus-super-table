@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## v0.6.5 — Maintenance: dependency updates, Directus 12.7 compatibility, list refresh
 
 Maintenance release. No new features; dependencies brought up to the Directus 12.7
-line, verified live on Directus 12.7.0 and 11.11.0, plus four fixes.
+line, verified live on Directus 12.7.0 and 11.11.0, plus five fixes.
 
 ### Fixed
 - **List not refreshed after delete / archive / batch edit / manual flow** (#76, thanks
@@ -27,6 +27,13 @@ line, verified live on Directus 12.7.0 and 11.11.0, plus four fixes.
 - **Direct boolean toggle could write to another collection.** The toggle used a row's
   own data field named `collection` (e.g. in M2A junction tables) as the PATCH target.
   It now always patches the field's collection.
+- **Column alignment had no effect on plain-text cells.** Center and right alignment did
+  not apply to columns whose display renders plain text (e.g. the `raw` display) or to
+  empty-value placeholders: the text sat in a flex container where `text-align` cannot
+  move it. Such cells now follow the column alignment (headers keep the native Directus
+  left alignment); text too long for a centered or right-aligned cell starts at the
+  left instead of losing its beginning. In edit mode the lock icon of a read-only field
+  now sits next to the text instead of covering right-aligned text.
 
 ### Changed
 - Directus packages moved to the Directus 12.7 line: `@directus/extensions-sdk` 18.1.2
