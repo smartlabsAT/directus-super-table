@@ -287,6 +287,7 @@ import { filterValidFields, filterValidColumnDisplays } from './utils/fieldValid
 import { splitLanguageSuffix, stripLanguageSuffix } from './utils/displayHeuristics';
 import { useTableApi } from './composables/api';
 import { useAliasFields } from './composables/useAliasFields';
+import { appendAliasKeys } from './utils/planRelationalColumns';
 import { useLanguageSelector } from './composables/useLanguageSelector';
 import { useTableSort } from './composables/useTableSort';
 import { useTableEdits } from './composables/useTableEdits';
@@ -502,10 +503,13 @@ const columnDisplaysRef = computed(() =>
   )
 );
 
-const { aliasedFields, aliasQuery, getFromAliasedItem } = useAliasFields(
+// Issue #63: with the stores and the read check, top-level many-to-one columns
+// are planned (permission-gated label fields + a scalar FK alias in aliasQuery).
+const { aliasedFields, aliasQuery, getFromAliasedItem, relationalAlias } = useAliasFields(
   fieldsForAliasing,
   collection,
-  columnDisplaysRef
+  columnDisplaysRef,
+  { fieldsStore, relationsStore, canRead: permissions.canRead }
 );
 
 // Must be declared after `fields` / `hasTranslationFields` so the watcher
@@ -561,10 +565,13 @@ const fieldsWithRelational = computed(() => {
     props.collection,
     'translations'
   )?.[0]?.collection;
-  return permissions.sanitizeFields(props.collection, adjustedFields, {
+  const sanitizedFields = permissions.sanitizeFields(props.collection, adjustedFields, {
     translationsCollection,
     accessibleLanguages: effectiveAccessibleLanguages.value,
   });
+  // Issue #63: FK alias keys go after the gate — sanitize would drop them as
+  // unknown fields, and Directus requires every alias key in `fields`.
+  return appendAliasKeys(sanitizedFields, relationalAlias.value);
 });
 
 // Table headers with relational field support
