@@ -250,9 +250,9 @@ super-layout-table/
 ## Development
 
 ### Prerequisites
-- Node.js 20+ (CI runs on 20.x and 22.x)
+- Node.js 20.19+ or 22.13+ for development tooling (CI runs on 20.x and 22.x)
 - pnpm package manager
-- Directus 11 and 12 (verified on 11.11.0 and 12.0.2)
+- Directus 11 and 12 (verified on 11.11.0 and 12.7.0)
 
 ### Setup Development Environment
 ```bash

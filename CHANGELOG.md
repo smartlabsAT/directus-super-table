@@ -5,6 +5,67 @@ All notable changes to the Super Layout Table Extension will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v0.6.5 — Maintenance: dependency updates, Directus 12.7 compatibility, list refresh
+
+Maintenance release. No new features; dependencies brought up to the Directus 12.7
+line, verified live on Directus 12.7.0 and 11.11.0, plus five fixes.
+
+### Fixed
+- **List not refreshed after delete / archive / batch edit / manual flow** (#76, thanks
+  @johnsvanda). Directus core calls the layout state's `refresh()` after these actions;
+  the layout exposed none, so removed or changed items stayed in the table until a page
+  reload. `refresh()` now triggers the table's own `refresh-collection` reload for the
+  current collection.
+- **Clearing the table search threw a console error.** A cleared search input emits
+  `null`; the outgoing search normalization called `.trim()` on it
+  (`Cannot read properties of null (reading 'trim')`). The list itself still reloaded;
+  the error is gone.
+- **Empty page after deleting the last row of the last page.** After a reload the table
+  now moves to the last page that still exists, so deleting or archiving the only row on
+  the last page (or opening a saved view whose page no longer exists for its search or
+  filter) shows the remaining rows instead of "No items" without pagination.
+- **Direct boolean toggle could write to another collection.** The toggle used a row's
+  own data field named `collection` (e.g. in M2A junction tables) as the PATCH target.
+  It now always patches the field's collection.
+- **Column alignment had no effect on plain-text cells.** Center and right alignment did
+  not apply to columns whose display renders plain text (e.g. the `raw` display) or to
+  empty-value placeholders: the text sat in a flex container where `text-align` cannot
+  move it. Such cells now follow the column alignment (headers keep the native Directus
+  left alignment); text too long for a centered or right-aligned cell starts at the
+  left instead of losing its beginning. In edit mode the lock icon of a read-only field
+  now sits next to the text instead of covering right-aligned text.
+
+### Changed
+- Directus packages moved to the Directus 12.7 line: `@directus/extensions-sdk` 18.1.2
+  (was 17), `@directus/types` 19 (was 15), `@directus/utils` 14.2 (was 13.5) and the
+  bundled `@directus/format-title` 13 (was 12).
+- Dev/tooling dependencies updated within their version ranges (ESLint, Prettier 3.10,
+  Vite 8.4, Vue 3.5.47, vue-tsc 3.4, Vitest 4.1.12, typescript-eslint, Playwright and
+  others); three files reformatted by Prettier 3.10. Major tooling upgrades (TypeScript 7,
+  Vitest 5, happy-dom 21, jsdom 31) are not part of this release.
+
+### Compatibility
+- Still one build for Directus 11 and 12 (`host: "^11.0.0 || ^12.0.0"`). Verified live
+  on **Directus 12.7.0** and **11.11.0** (copy of a real project database): table
+  rendering for ten collections (translations, M2M, M2A, JSON, manual sort, archive),
+  inline edit + save, sorting, search, Ctrl/Cmd+click to a new tab, bulk delete with list
+  refresh, and Shared Views (role target). No runtime errors.
+- On Directus 12 the layout's icon buttons render as rounded squares instead of circles:
+  Directus 12 removed the `v-button` `rounded` prop, so they match the native Directus 12
+  header buttons.
+
+### Known issues
+- A failed inline save (e.g. 403 or validation error) keeps showing the unsaved value in
+  the cell until the page is reloaded.
+- With more than one pending inline edit, auto-save can pick the wrong row (it saves the
+  last key of the pending edits instead of the row just edited).
+- Changing the search or filter keeps the current page as long as it still exists
+  (native Directus layouts jump back to page 1).
+- Toggling a boolean cell with the direct toggle sends the same PATCH twice, so
+  item-update hooks and flows run twice for one click.
+- The delete/archive confirmation dialog closes before the table has finished reloading
+  (`refresh()` does not wait for the reload).
+
 ## v0.6.4 — Shared Views (save & share the current view)
 
 Implements #41. Save the current Super Table view as a native Directus bookmark

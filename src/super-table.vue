@@ -297,6 +297,7 @@ import { usePermissions } from './composables/usePermissions';
 import { useTranslationLanguages } from './composables/useTranslationLanguages';
 import { getTranslationFieldMetadata } from './utils/resolveTranslationsCollection';
 import { buildSearchFilter } from './utils/buildSearchFilter';
+import { clampPage } from './utils/clampPage';
 import { normalizeIncomingSearch, normalizeOutgoingSearch } from './utils/searchSync';
 import {
   useTranslationConfig,
@@ -787,7 +788,7 @@ watch(
   { immediate: true }
 );
 
-const onSearchInput = debounce((val: string) => {
+const onSearchInput = debounce((val: string | null) => {
   // Mirror native semantics: empty input is represented as null.
   const outgoing = normalizeOutgoingSearch(val);
   if ((search?.value ?? null) !== outgoing) {
@@ -945,8 +946,10 @@ const hasRenderableData = computed(
 // resolves via `countDistinct(pk)` server-side and would 403, while
 // `aggregate[count]=*` (used by `fetchItemCount`) does not.
 async function getItems() {
+  // The count only validates the page for the view it was requested for.
+  const requestedView = JSON.stringify([collection.value, combinedFilter.value, limit.value]);
   try {
-    const [itemsResult] = await Promise.all([
+    const [itemsResult, count] = await Promise.all([
       tableApi.fetchItems({
         collection: collection.value,
         fields: fieldsWithRelational.value,
@@ -962,6 +965,15 @@ async function getItems() {
         .catch(() => undefined),
     ]);
     items.value = itemsResult?.data || [];
+    // A delete/archive/filter change can leave the page past the end. Only a
+    // freshly fetched count for the still-current view may move the page.
+    const viewUnchanged =
+      requestedView === JSON.stringify([collection.value, combinedFilter.value, limit.value]);
+    if (typeof count === 'number' && viewUnchanged) {
+      const validPage = clampPage(page.value, count, limit.value);
+      // The reload follows from the applied page change (watchers below).
+      if (validPage !== page.value) page.value = validPage;
+    }
   } catch {
     // Items error already in tableApi.error; count is best-effort
   }
@@ -1007,6 +1019,12 @@ watch(queryFingerprint, () => {
   if (!isManualSorting) {
     scheduleGetItems();
   }
+});
+
+// getItems may clamp the page while a manual sort is in flight; the fingerprint
+// watcher skips that reload, so reload on the applied page change here.
+watch(page, () => {
+  if (isManualSorting) scheduleGetItems();
 });
 
 // Handle select all toggle
@@ -1622,6 +1640,19 @@ v-icon.edit-toggle.active {
 .table :deep(td.align-right .cell),
 .table :deep(th.align-right .cell) {
   justify-content: flex-end;
+}
+
+/* Displays such as `raw` and empty-value placeholders render bare text inside
+   the flex .cell-display, where text-align cannot move the flex item. `safe`
+   starts an overflowing text at the left instead of clipping both ends. */
+.table :deep(td.align-center .cell-display) {
+  justify-content: center;
+  justify-content: safe center;
+}
+
+.table :deep(td.align-right .cell-display) {
+  justify-content: flex-end;
+  justify-content: safe flex-end;
 }
 
 /* Force display-formatted and render-display to use full width for alignment */

@@ -1201,15 +1201,13 @@ onUnmounted(() => {
   width: 100%;
 }
 
+/* A flex sibling of .cell-display (not absolutely positioned), so right-aligned
+   or long text ends before the icon instead of running under it */
 .lock-icon {
-  position: absolute;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
+  margin-inline-start: 4px;
   color: var(--foreground-subdued);
   opacity: 0.6;
   flex-shrink: 0;
-  z-index: 1;
   pointer-events: none;
 }
 

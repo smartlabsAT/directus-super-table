@@ -4,8 +4,7 @@ export type ViewScope = 'me' | 'all' | 'specific';
 
 // A single share target. 'label' is the display name (for notifications); 'policy' addable later.
 export type ShareTarget =
-  | { kind: 'role'; id: string; label?: string }
-  | { kind: 'user'; id: string; label?: string };
+  { kind: 'role'; id: string; label?: string } | { kind: 'user'; id: string; label?: string };
 
 interface BaseViewInput {
   name: string;

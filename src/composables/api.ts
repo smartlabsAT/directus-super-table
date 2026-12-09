@@ -93,7 +93,7 @@ export function useTableApi() {
     filter?: Filter,
     search?: string,
     primaryKeyField?: string
-  ): Promise<number> {
+  ): Promise<number | undefined> {
     // Use countDistinct when the filter crosses a to-many boundary (_some) and
     // the caller supplied the PK field name.  Fall back to count(*) on error.
     if (primaryKeyField && filter && filterUsesSome(filter)) {
@@ -123,12 +123,17 @@ export function useTableApi() {
       if (filter) params.filter = filter;
       if (search) params.search = search;
       const response = await api.get(`/items/${collection}`, { params });
-      const count = Number(response.data?.data?.[0]?.count ?? 0);
+      const raw = response.data?.data?.[0]?.count;
+      const count = Number(raw);
+      // A response without a count (e.g. a custom read hook) is unknown, not zero.
+      if (raw == null || !Number.isFinite(count)) return undefined;
       filterCount.value = count;
       totalCount.value = count;
       return count;
     } catch {
-      return filterCount.value;
+      // Keep the last count for display; undefined tells callers the count is
+      // unknown, so nothing (e.g. page clamping) acts on a stale value.
+      return undefined;
     }
   }
 

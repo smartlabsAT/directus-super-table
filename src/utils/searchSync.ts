@@ -15,8 +15,10 @@ export function normalizeIncomingSearch(value: string | null | undefined): strin
 /**
  * Normalize the internal searchQuery for the `update:search` emit: an
  * empty/whitespace-only query collapses to null, matching native search
- * semantics ("" is not a search).
+ * semantics ("" is not a search). A cleared v-input emits null, so null and
+ * undefined collapse to null as well.
  */
-export function normalizeOutgoingSearch(value: string): string | null {
-  return value.trim() === '' ? null : value;
+export function normalizeOutgoingSearch(value: string | null | undefined): string | null {
+  if (value == null || value.trim() === '') return null;
+  return value;
 }
