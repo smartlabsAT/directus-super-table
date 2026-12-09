@@ -5,6 +5,19 @@ All notable changes to the Super Layout Table Extension will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Internal
+- Test tooling upgraded to Vitest 5 (with `@vitest/ui` and `@vitest/coverage-v8` 5),
+  happy-dom 21 and jsdom 31; `chalk` 6 for the Playwright helper scripts. TypeScript
+  stays on 6: `vue-tsc` and `typescript-eslint` do not support TypeScript 7 yet.
+- CI runs on Node 22 and 24 instead of 20 and 22 (Node 20 is end-of-life and the new
+  tooling requires Node 22.22.2+ or 24.15+). The built `index.js` is byte-identical to
+  v0.6.5; nothing changes for users of the extension.
+- `pnpm test:coverage` enforces its 70% thresholds again: they were nested under a key
+  Vitest reads as a file glob and were never checked. `vitest.config.ts` uses
+  `import.meta.dirname` instead of `__dirname` (Vite native config loader).
+
 ## v0.6.5 — Maintenance: dependency updates, Directus 12.7 compatibility, list refresh
 
 Maintenance release. No new features; dependencies brought up to the Directus 12.7
