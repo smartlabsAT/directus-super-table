@@ -1,7 +1,7 @@
 import { ref, computed } from 'vue';
 import { useApi } from '@directus/extensions-sdk';
 import type { Item, Filter } from '@directus/types';
-import { filterUsesSome } from '../utils/filterUsesSome';
+import { filterNeedsDistinctCount } from '../utils/filterUsesSome';
 
 export interface ApiOptions {
   collection: string;
@@ -21,6 +21,19 @@ export interface ApiResponse {
     filter_count?: number;
     total_count?: number;
   };
+}
+
+/**
+ * Serialize a filter for the `filter` query parameter as a JSON string, which
+ * Directus parses as-is. The object form goes through the query-string
+ * serializer/parser, whose nesting depth (10) and array limit (20) break
+ * larger filters: a preset `_and` around a deep relational search path turns
+ * `_icontains` into a literal key, and an `_or` with more than 20 entries
+ * arrives as an object (Directus 11 then fails with `value.map is not a
+ * function`).
+ */
+function serializeFilter(filter: Filter): string {
+  return JSON.stringify(filter);
 }
 
 export function useTableApi() {
@@ -49,7 +62,7 @@ export function useTableApi() {
         page: options.page || 1,
         limit: options.limit || 100,
       };
-      if (options.filter) params.filter = options.filter;
+      if (options.filter) params.filter = serializeFilter(options.filter);
       // The main listing path drives search through `filter` (intelligent _or);
       // this `search` param stays for other callers (e.g. export).
       if (options.search) params.search = options.search;
@@ -82,8 +95,10 @@ export function useTableApi() {
    * Returns the previous count on failure so a transient aggregate error
    * doesn't reset pagination to zero.
    *
-   * Exception: when `primaryKeyField` is provided and the filter contains a
-   * `_some` operator (to-many join), `COUNT(*)` counts the join product instead
+   * Exception: when `primaryKeyField` is provided and the filter crosses a
+   * relation (`_some` / `_none`, or a nested relational filter such as
+   * `{ topic: { translations: { title: … } } }` — see
+   * `filterNeedsDistinctCount`), `COUNT(*)` can count the join product instead
    * of distinct parent rows — e.g. 1 item with 4 matching translations returns
    * 4.  In that case we attempt `countDistinct(<pk>)` first and fall back to
    * `count(*)` when it 403s (permission-denied on PK).
@@ -94,12 +109,13 @@ export function useTableApi() {
     search?: string,
     primaryKeyField?: string
   ): Promise<number | undefined> {
-    // Use countDistinct when the filter crosses a to-many boundary (_some) and
-    // the caller supplied the PK field name.  Fall back to count(*) on error.
-    if (primaryKeyField && filter && filterUsesSome(filter)) {
+    // Use countDistinct when the filter crosses a relation (_some / _none or a
+    // nested relational filter) and the caller supplied the PK field name.
+    // Fall back to count(*) on error.
+    if (primaryKeyField && filter && filterNeedsDistinctCount(filter)) {
       try {
         const params: any = { aggregate: { countDistinct: primaryKeyField } };
-        if (filter) params.filter = filter;
+        if (filter) params.filter = serializeFilter(filter);
         if (search) params.search = search;
         const response = await api.get(`/items/${collection}`, { params });
         // Directus returns countDistinct under data[0].countDistinct.<fieldName>.
@@ -120,7 +136,7 @@ export function useTableApi() {
 
     try {
       const params: any = { aggregate: { count: '*' } };
-      if (filter) params.filter = filter;
+      if (filter) params.filter = serializeFilter(filter);
       if (search) params.search = search;
       const response = await api.get(`/items/${collection}`, { params });
       const raw = response.data?.data?.[0]?.count;

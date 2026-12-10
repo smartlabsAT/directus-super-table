@@ -7,13 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Fixed
+- Searching a view that contains relational sub-field columns (e.g.
+  `user_created.email`, `topic.translations.title`, Many-to-Any columns such as
+  `treatment.item:service.name`) no longer fails with "Unexpected Error": these columns
+  are searched through nested filters. Sub-fields that cannot be searched (other types
+  such as dates, booleans or big integers, concealed fields, fields the role cannot
+  read, raw Many-to-Any `item` keys, file-gallery columns) are left out instead of
+  breaking the search.
+- When no field can be searched for the term (e.g. text in a collection whose readable
+  fields are only numbers and dates), the view now shows no rows instead of ignoring
+  the search, unless the role can read no physical column at all. Exact matches: a full
+  UUID or a digits-only integer within the supported range is matched with `_eq`;
+  integers out of the column's range (e.g. a 13-digit EAN on PostgreSQL) no longer break
+  the search. On SQLite, integer values above 2147483647 are not exact-matched.
+- The item count counts each item once when the search crosses a to-many relation,
+  for roles that can read the primary key (roles without it fall back to a plain count,
+  which can count an item once per matching related row). Filters are sent as JSON to
+  avoid the query-string parser's nesting-depth and array-size limits.
+
 ### Internal
 - Test tooling upgraded to Vitest 5 (with `@vitest/ui` and `@vitest/coverage-v8` 5),
   happy-dom 21 and jsdom 31; `chalk` 6 for the Playwright helper scripts. TypeScript
   stays on 6: `vue-tsc` and `typescript-eslint` do not support TypeScript 7 yet.
 - CI runs on Node 22 and 24 instead of 20 and 22 (Node 20 is end-of-life and the new
-  tooling requires Node 22.22.2+ or 24.15+). The built `index.js` is byte-identical to
-  v0.6.5; nothing changes for users of the extension.
+  tooling requires Node 22.22.2+ or 24.15+). The tooling change itself left the built
+  `index.js` byte-identical to v0.6.5.
 - `pnpm test:coverage` enforces its 70% thresholds again: they were nested under a key
   Vitest reads as a file glob and were never checked. `vitest.config.ts` uses
   `import.meta.dirname` instead of `__dirname` (Vite native config loader).
