@@ -255,7 +255,10 @@ function buildTopLevelClauses(
  * (`null` or `{ _or: [] }` would drop the search and show every row.)
  */
 function matchNothing(fieldsInCollection: Field[]): Filter | null {
-  const columns = fieldsInCollection.filter((field) => !!field && !isVirtualField(field.field));
+  // Malformed entries (no string `field`) are skipped so this never throws.
+  const columns = fieldsInCollection.filter(
+    (field) => typeof field?.field === 'string' && !isVirtualField(field.field)
+  );
   const target =
     columns.find((field) => field.schema?.is_primary_key === true) ??
     columns.find((field) => field.type !== ALIAS_FIELD_TYPE);

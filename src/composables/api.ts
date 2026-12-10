@@ -23,6 +23,19 @@ export interface ApiResponse {
   };
 }
 
+/**
+ * Serialize a filter for the `filter` query parameter as a JSON string, which
+ * Directus parses as-is. The object form goes through the query-string
+ * serializer/parser, whose nesting depth (10) and array limit (20) break
+ * larger filters: a preset `_and` around a deep relational search path turns
+ * `_icontains` into a literal key, and an `_or` with more than 20 entries
+ * arrives as an object (Directus 11 then fails with `value.map is not a
+ * function`).
+ */
+function serializeFilter(filter: Filter): string {
+  return JSON.stringify(filter);
+}
+
 export function useTableApi() {
   const api = useApi();
   const loading = ref(false);
@@ -49,7 +62,7 @@ export function useTableApi() {
         page: options.page || 1,
         limit: options.limit || 100,
       };
-      if (options.filter) params.filter = options.filter;
+      if (options.filter) params.filter = serializeFilter(options.filter);
       // The main listing path drives search through `filter` (intelligent _or);
       // this `search` param stays for other callers (e.g. export).
       if (options.search) params.search = options.search;
@@ -102,7 +115,7 @@ export function useTableApi() {
     if (primaryKeyField && filter && filterNeedsDistinctCount(filter)) {
       try {
         const params: any = { aggregate: { countDistinct: primaryKeyField } };
-        if (filter) params.filter = filter;
+        if (filter) params.filter = serializeFilter(filter);
         if (search) params.search = search;
         const response = await api.get(`/items/${collection}`, { params });
         // Directus returns countDistinct under data[0].countDistinct.<fieldName>.
@@ -123,7 +136,7 @@ export function useTableApi() {
 
     try {
       const params: any = { aggregate: { count: '*' } };
-      if (filter) params.filter = filter;
+      if (filter) params.filter = serializeFilter(filter);
       if (search) params.search = search;
       const response = await api.get(`/items/${collection}`, { params });
       const raw = response.data?.data?.[0]?.count;

@@ -933,6 +933,12 @@ describe('buildSearchFilter — relational sub-field columns', () => {
       expect(searchDocs('Berg', [docsThumbnail])).toBeNull();
     });
 
+    it('skips malformed field entries instead of throwing', () => {
+      const malformed = [null, { type: 'integer' }, { field: 42, type: 'string' }] as any[];
+      expect(searchDocs('Berg', [...malformed, docsCreated])).toEqual(matchNothing('created'));
+      expect(searchDocs('Berg', malformed)).toBeNull();
+    });
+
     it('returns null when the collection has only alias fields', () => {
       expect(searchDocs('Berg', [docsBlocks])).toBeNull();
     });

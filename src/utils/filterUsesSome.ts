@@ -61,3 +61,27 @@ export function filterNeedsDistinctCount(node: unknown): boolean {
     return filterNeedsDistinctCount(value);
   });
 }
+
+/** Field shape `readablePrimaryKeyField` reads (a subset of the Directus `Field`). */
+export interface PrimaryKeyCandidate {
+  field?: unknown;
+  schema?: { is_primary_key?: boolean | null } | null;
+}
+
+/**
+ * The primary key a role can count distinct on: the field of the
+ * role-filtered collection fields whose `schema.is_primary_key` is true, or
+ * undefined when the role cannot read it. A name guessed elsewhere (e.g. the
+ * `id` fallback) is not proof: `countDistinct` on an unreadable key fails with
+ * 403, and on a non-key `id` column it undercounts.
+ */
+export function readablePrimaryKeyField(
+  fields: readonly (PrimaryKeyCandidate | null | undefined)[] | null | undefined
+): string | undefined {
+  for (const candidate of fields ?? []) {
+    if (typeof candidate?.field === 'string' && candidate.schema?.is_primary_key === true) {
+      return candidate.field;
+    }
+  }
+  return undefined;
+}

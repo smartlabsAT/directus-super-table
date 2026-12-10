@@ -305,6 +305,7 @@ import {
 } from './composables/useTranslationConfig';
 import { sanitizeFilter } from './utils/sanitizeFilter';
 import { combineFilters } from './utils/combineFilters';
+import { readablePrimaryKeyField } from './utils/filterUsesSome';
 import { buildDeep } from './utils/buildNestedM2ADeep';
 import { buildQueryFingerprint } from './utils/buildQueryFingerprint';
 import { createCoalescedRunner } from './utils/coalesce';
@@ -948,7 +949,9 @@ const hasRenderableData = computed(
 // Items + count are fetched as two separate requests so users without read
 // permission on the PK still see a populated table — `meta=filter_count`
 // resolves via `countDistinct(pk)` server-side and would 403, while
-// `aggregate[count]=*` (used by `fetchItemCount`) does not.
+// `aggregate[count]=*` (used by `fetchItemCount`) does not. The count only
+// gets a primary key confirmed by the role-filtered fields: without one it
+// goes straight to `count(*)` instead of a failing `countDistinct` request.
 async function getItems() {
   // The count only validates the page for the view it was requested for.
   const requestedView = JSON.stringify([collection.value, combinedFilter.value, limit.value]);
@@ -965,7 +968,12 @@ async function getItems() {
         alias: aliasQuery.value || undefined,
       }),
       tableApi
-        .fetchItemCount(collection.value, combinedFilter.value, undefined, getPrimaryKeyFieldName())
+        .fetchItemCount(
+          collection.value,
+          combinedFilter.value,
+          undefined,
+          readablePrimaryKeyField(fieldsInCollection.value)
+        )
         .catch(() => undefined),
     ]);
     items.value = itemsResult?.data || [];

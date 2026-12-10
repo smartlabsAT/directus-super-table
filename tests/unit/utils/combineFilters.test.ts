@@ -1,11 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import type { Field, Filter } from '@directus/types';
-import { combineFilters } from '../../../src/utils/combineFilters';
-import { sanitizeFilter } from '../../../src/utils/sanitizeFilter';
-import {
-  buildSearchFilter,
-  type BuildSearchFilterArgs,
-} from '../../../src/utils/buildSearchFilter';
+import { combineFilters } from '@/utils/combineFilters';
+import { sanitizeFilter } from '@/utils/sanitizeFilter';
+import { buildSearchFilter, type BuildSearchFilterArgs } from '@/utils/buildSearchFilter';
 import { createSearchSchemaStores } from '../../fixtures/searchSchema';
 
 describe('combineFilters', () => {

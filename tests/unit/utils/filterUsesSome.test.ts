@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { filterNeedsDistinctCount, filterUsesSome } from '@/utils/filterUsesSome';
+import {
+  filterNeedsDistinctCount,
+  filterUsesSome,
+  readablePrimaryKeyField,
+} from '@/utils/filterUsesSome';
 
 describe('filterUsesSome', () => {
   it('detects a top-level _some operator', () => {
@@ -101,5 +105,31 @@ describe('filterNeedsDistinctCount', () => {
         },
       })
     ).toBe(false);
+  });
+});
+
+describe('readablePrimaryKeyField', () => {
+  const pk = { field: 'uid', schema: { is_primary_key: true } };
+  const title = { field: 'title', schema: { is_primary_key: false } };
+
+  it('returns the primary key the role can read', () => {
+    expect(readablePrimaryKeyField([title, pk])).toBe('uid');
+  });
+
+  it('returns undefined when the primary key is not in the role-filtered fields', () => {
+    expect(readablePrimaryKeyField([title])).toBeUndefined();
+    expect(readablePrimaryKeyField([])).toBeUndefined();
+    expect(readablePrimaryKeyField(undefined)).toBeUndefined();
+  });
+
+  it('does not take a readable non-key field named id for the primary key', () => {
+    expect(readablePrimaryKeyField([{ field: 'id', schema: { is_primary_key: false } }])).toBe(
+      undefined
+    );
+    expect(readablePrimaryKeyField([{ field: 'id', schema: null }])).toBeUndefined();
+  });
+
+  it('ignores malformed entries', () => {
+    expect(readablePrimaryKeyField([null, { schema: { is_primary_key: true } }, pk])).toBe('uid');
   });
 });
