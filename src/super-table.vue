@@ -304,6 +304,7 @@ import {
   getTranslationLanguageFieldPath,
 } from './composables/useTranslationConfig';
 import { sanitizeFilter } from './utils/sanitizeFilter';
+import { combineFilters } from './utils/combineFilters';
 import { buildDeep } from './utils/buildNestedM2ADeep';
 import { buildQueryFingerprint } from './utils/buildQueryFingerprint';
 import { createCoalescedRunner } from './utils/coalesce';
@@ -313,7 +314,7 @@ import EditableCellRelational from './components/EditableCellRelational.vue';
 import RenameFieldDialog from './components/RenameFieldDialog.vue';
 import QuickFilters from './components/QuickFilters.vue';
 import LanguageSelectionDialog from './components/LanguageSelectionDialog.vue';
-import type { Field, Item } from '@directus/types';
+import type { Field, Filter, Item } from '@directus/types';
 import type { LayoutOptions, LayoutQuery } from './types/table.types';
 
 // Props & Emits
@@ -872,35 +873,38 @@ watch(
   { immediate: true, deep: true }
 );
 
-// Combine all filters: presets + manual + search, then sanitize against
-// the user's read permissions. Computed stays pure; the user-facing
-// notification is emitted from a watcher to keep side-effects out of
-// reactivity-sensitive computations.
+// Sanitize the preset/user filters (presets + manual) against the user's read
+// permissions, then append the search filter. The search filter is not
+// sanitized: it is built from the role-filtered fields store (only readable
+// fields produce clauses), and sanitizing it would drop valid M2A scope keys
+// such as `item:service` (read literally). `removed` therefore lists only
+// preset/user conditions. Computed stays pure; the user-facing notification is
+// emitted from a watcher to keep side-effects out of reactivity-sensitive
+// computations.
 const sanitizedFilterResult = computed(() => {
   const presetFilter = presetMergedFilters.value;
-  const searchFilterValue = searchFilter.value;
+  let sanitizedPreset: Filter | null = null;
+  let removed: string[] = [];
 
-  const filters: any[] = [];
-  if (presetFilter) filters.push(presetFilter);
-  if (searchFilterValue) filters.push(searchFilterValue);
+  if (presetFilter) {
+    // `nestedScopes` makes the walker check sub-fields under `_some`/`_none`/
+    // `_every` against the junction collection rather than the parent —
+    // without it, `{ translations: { _some: { description: ... } } }` would
+    // slip past the parent's `canRead('translations')` check and reach the
+    // server with a sub-field the user cannot read.
+    const nestedScopes: Record<string, string | undefined> = {
+      translations: translationsCollectionRef.value ?? undefined,
+    };
+    const result = sanitizeFilter(
+      presetFilter,
+      (field, scope) => permissions.canRead(scope ?? collection.value, field),
+      { nestedScopes }
+    );
+    sanitizedPreset = result.sanitized as Filter | null;
+    removed = result.removed;
+  }
 
-  const merged =
-    filters.length === 0 ? undefined : filters.length === 1 ? filters[0] : { _and: filters };
-  if (!merged) return { sanitized: undefined, removed: [] as string[] };
-
-  // `nestedScopes` makes the walker check sub-fields under `_some`/`_none`/
-  // `_every` against the junction collection rather than the parent —
-  // without it, `{ translations: { _some: { description: ... } } }` would
-  // slip past the parent's `canRead('translations')` check and reach the
-  // server with a sub-field the user cannot read.
-  const nestedScopes: Record<string, string | undefined> = {
-    translations: translationsCollectionRef.value ?? undefined,
-  };
-  return sanitizeFilter(
-    merged,
-    (field, scope) => permissions.canRead(scope ?? collection.value, field),
-    { nestedScopes }
-  );
+  return { sanitized: combineFilters(sanitizedPreset, searchFilter.value), removed };
 });
 
 const combinedFilter = computed(() => (sanitizedFilterResult.value.sanitized ?? undefined) as any);

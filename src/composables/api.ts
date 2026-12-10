@@ -1,7 +1,7 @@
 import { ref, computed } from 'vue';
 import { useApi } from '@directus/extensions-sdk';
 import type { Item, Filter } from '@directus/types';
-import { filterUsesSome } from '../utils/filterUsesSome';
+import { filterNeedsDistinctCount } from '../utils/filterUsesSome';
 
 export interface ApiOptions {
   collection: string;
@@ -82,8 +82,10 @@ export function useTableApi() {
    * Returns the previous count on failure so a transient aggregate error
    * doesn't reset pagination to zero.
    *
-   * Exception: when `primaryKeyField` is provided and the filter contains a
-   * `_some` operator (to-many join), `COUNT(*)` counts the join product instead
+   * Exception: when `primaryKeyField` is provided and the filter crosses a
+   * relation (`_some` / `_none`, or a nested relational filter such as
+   * `{ topic: { translations: { title: … } } }` — see
+   * `filterNeedsDistinctCount`), `COUNT(*)` can count the join product instead
    * of distinct parent rows — e.g. 1 item with 4 matching translations returns
    * 4.  In that case we attempt `countDistinct(<pk>)` first and fall back to
    * `count(*)` when it 403s (permission-denied on PK).
@@ -94,9 +96,10 @@ export function useTableApi() {
     search?: string,
     primaryKeyField?: string
   ): Promise<number | undefined> {
-    // Use countDistinct when the filter crosses a to-many boundary (_some) and
-    // the caller supplied the PK field name.  Fall back to count(*) on error.
-    if (primaryKeyField && filter && filterUsesSome(filter)) {
+    // Use countDistinct when the filter crosses a relation (_some / _none or a
+    // nested relational filter) and the caller supplied the PK field name.
+    // Fall back to count(*) on error.
+    if (primaryKeyField && filter && filterNeedsDistinctCount(filter)) {
       try {
         const params: any = { aggregate: { countDistinct: primaryKeyField } };
         if (filter) params.filter = filter;

@@ -81,7 +81,8 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 const DIGITS_REGEX = /^\d+$/;
 const DECIMAL_RADIX = 10;
 
-const SEARCHABLE_TEXT_TYPES: ReadonlySet<string> = new Set(['string', 'text']);
+/** Field types searched with `_icontains` (the single definition for every search pass). */
+export const SEARCHABLE_TEXT_TYPES: ReadonlySet<string> = new Set(['string', 'text']);
 const UUID_FIELD_TYPE = 'uuid';
 const INTEGER_FIELD_TYPE = 'integer';
 /** `meta.special` flag of fields whose value Directus never exposes (e.g. tokens, passwords). */
