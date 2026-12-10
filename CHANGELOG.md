@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Fixed
+- Searching a view that contains relational sub-field columns (e.g.
+  `user_created.email`, `topic.translations.title`, Many-to-Any columns such as
+  `treatment.item:service.name`) no longer fails with "Unexpected Error": these columns
+  are searched through nested filters; sub-fields that cannot be searched (non-text
+  types, concealed fields, fields the role cannot read) are skipped instead of breaking
+  the search. A search that no visible or hidden column can match now shows no rows
+  instead of every row. When the search crosses a to-many relation, the item count
+  counts each item once for roles that can read the primary key. Numeric searches beyond
+  the integer range (e.g. a 13-digit EAN) no longer break the search on PostgreSQL.
+
 ### Internal
 - Test tooling upgraded to Vitest 5 (with `@vitest/ui` and `@vitest/coverage-v8` 5),
   happy-dom 21 and jsdom 31; `chalk` 6 for the Playwright helper scripts. TypeScript
