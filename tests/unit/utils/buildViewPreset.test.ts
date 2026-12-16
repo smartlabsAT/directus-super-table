@@ -23,6 +23,63 @@ describe('buildViewPreset', () => {
     });
   });
 
+  it('writes a legacy sort object as the string array the layout uses', () => {
+    const ctx = { ...baseContext, layoutQuery: { fields: ['code'], sort: { by: 'code', desc: true } } };
+    const result = buildViewPreset(ctx as unknown as ViewPresetContext, { name: 'Legacy', scope: 'me' });
+    expect(result.layout_query).toEqual({ 'super-layout-table': { fields: ['code'], sort: ['-code'] } });
+  });
+
+  it('writes a comma-separated sort string as an array', () => {
+    const ctx = { ...baseContext, layoutQuery: { sort: 'code, -status' } };
+    const result = buildViewPreset(ctx as unknown as ViewPresetContext, { name: 'Legacy', scope: 'me' });
+    expect(result.layout_query).toEqual({ 'super-layout-table': { sort: ['code', '-status'] } });
+  });
+
+  it('adds no sort when the view has none', () => {
+    const ctx = { ...baseContext, layoutQuery: { fields: ['code'] } };
+    const result = buildViewPreset(ctx, { name: 'No sort', scope: 'me' });
+    expect(result.layout_query).toEqual({ 'super-layout-table': { fields: ['code'] } });
+  });
+
+  // Directus' export drawer reads sort[0] of the saved view: an empty array breaks it,
+  // a missing sort does not.
+  it.each([
+    ['null', null],
+    ['an empty array', []],
+    ['an unreadable value', { desc: true }],
+  ])('leaves the sort out when %s normalizes to no entries', (_label, sort) => {
+    const ctx = { ...baseContext, layoutQuery: { fields: ['code'], sort } };
+    const result = buildViewPreset(ctx as unknown as ViewPresetContext, { name: 'X', scope: 'me' });
+    expect(result.layout_query).toEqual({ 'super-layout-table': { fields: ['code'] } });
+  });
+
+  describe('with the fields store', () => {
+    // 'header-x' is a presentation field (no data); 'ghost' was deleted from the collection.
+    const fieldsStore = {
+      getField: (collection: string | null, field: string) => {
+        if (collection !== 'orders') return null;
+        if (field === 'header-x') return { field, type: 'alias', meta: { special: ['alias', 'no-data'] } };
+        return ['code', 'status'].includes(field) ? { field } : null;
+      },
+    };
+
+    it('leaves out columns and sorts the table cannot request', () => {
+      const ctx = {
+        ...baseContext,
+        fieldsStore,
+        layoutQuery: { fields: ['header-x', 'code', 'ghost', 'status'], sort: { by: 'header-x', desc: true } },
+      };
+      const result = buildViewPreset(ctx as unknown as ViewPresetContext, { name: 'X', scope: 'me' });
+      expect(result.layout_query).toEqual({ 'super-layout-table': { fields: ['code', 'status'] } });
+    });
+
+    it('leaves the fields out when none of them can be requested', () => {
+      const ctx = { ...baseContext, fieldsStore, layoutQuery: { fields: ['header-x'], sort: ['-code'] } };
+      const result = buildViewPreset(ctx as unknown as ViewPresetContext, { name: 'X', scope: 'me' });
+      expect(result.layout_query).toEqual({ 'super-layout-table': { sort: ['-code'] } });
+    });
+  });
+
   it('copies collection, filter, search and bookmark name', () => {
     const result = buildViewPreset(baseContext, { name: 'My view', scope: 'me' });
     expect(result.collection).toBe('orders');

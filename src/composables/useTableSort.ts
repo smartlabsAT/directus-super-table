@@ -1,6 +1,7 @@
 import { computed, Ref } from 'vue';
 import type { LayoutQuery } from '../types/table.types';
 import { filterValidSort } from '../utils/fieldValidity';
+import { normalizeStoredSort } from '../utils/normalizeStoredSort';
 
 // Define Sort interface locally since it's not exported from @directus/types
 interface Sort {
@@ -41,7 +42,7 @@ export function useTableSort(
   // Clean up language suffixes from sort fields
   const sort = computed({
     get() {
-      const rawSort = layoutQuery.value?.sort || [];
+      const rawSort = normalizeStoredSort(layoutQuery.value?.sort);
       const cleaned = rawSort.map(cleanSortItem);
       return dropStaleSortEntries(cleaned);
     },

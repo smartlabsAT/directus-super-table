@@ -11,12 +11,27 @@ import type { DescribeHop, HopInfo } from '@/utils/resolveRelationalPath';
 
 const COLLECTION = 'issue_47_test';
 const KNOWN_FIELDS = new Set(['id', 'title', 'status', 'price', 'translations', 'tags']);
+// Presentation and group fields: alias fields Directus marks as holding no data.
+const NO_DATA_FIELDS: Record<string, string[]> = {
+  'header-gmz2gn': ['alias', 'no-data'],
+  details: ['alias', 'no-data', 'group'],
+};
+// Alias fields that do carry data through a relation.
+const DATA_ALIAS_SPECIALS: Record<string, string[]> = {
+  translations: ['translations'],
+  tags: ['m2m'],
+};
 
 function makeFieldsStore() {
   return {
     getField: vi.fn((collection: string | null, field: string) => {
       if (collection !== COLLECTION) return null;
-      return KNOWN_FIELDS.has(field) ? { collection, field } : null;
+      if (field in NO_DATA_FIELDS) {
+        return { collection, field, type: 'alias', meta: { special: NO_DATA_FIELDS[field] } };
+      }
+      if (!KNOWN_FIELDS.has(field)) return null;
+      const special = DATA_ALIAS_SPECIALS[field];
+      return special ? { collection, field, type: 'alias', meta: { special } } : { collection, field };
     }),
   };
 }
@@ -43,6 +58,16 @@ describe('isFieldValid', () => {
 
   it('rejects dotted relations whose root field is gone', () => {
     expect(isFieldValid('ghosts.label', COLLECTION, fieldsStore)).toBe(false);
+  });
+
+  it('rejects presentation and group fields, which hold no data and cannot be queried', () => {
+    expect(isFieldValid('header-gmz2gn', COLLECTION, fieldsStore)).toBe(false);
+    expect(isFieldValid('details', COLLECTION, fieldsStore)).toBe(false);
+  });
+
+  it('keeps alias fields that carry data through a relation', () => {
+    expect(isFieldValid('translations', COLLECTION, fieldsStore)).toBe(true);
+    expect(isFieldValid('tags', COLLECTION, fieldsStore)).toBe(true);
   });
 
   it('strips language suffix before validating root', () => {
@@ -109,6 +134,14 @@ describe('filterValidFields', () => {
     fieldsStore = makeFieldsStore();
   });
 
+  it('drops presentation and group columns saved by older versions', () => {
+    const input = ['header-gmz2gn', 'details', 'title', 'translations.description'];
+    expect(filterValidFields(input, COLLECTION, fieldsStore)).toEqual([
+      'title',
+      'translations.description',
+    ]);
+  });
+
   it('returns only the still-existing fields, in original order', () => {
     const input = ['title', 'obsolete_notes', 'price', 'ghosts.label', 'translations.description'];
     expect(filterValidFields(input, COLLECTION, fieldsStore)).toEqual([
@@ -143,6 +176,10 @@ describe('filterValidSort', () => {
 
   it('returns [] when every entry references a deleted field', () => {
     expect(filterValidSort(['ghost_a', '-ghost_b'], COLLECTION, fieldsStore)).toEqual([]);
+  });
+
+  it('drops a sort on a presentation or group field', () => {
+    expect(filterValidSort(['-details', 'title'], COLLECTION, fieldsStore)).toEqual(['title']);
   });
 });
 

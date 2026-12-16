@@ -105,6 +105,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { useStores } from '@directus/extensions-sdk';
 import { useSharedViews } from '../composables/useSharedViews';
 import { useShareTargets } from '../composables/useShareTargets';
 import type { SaveViewInput, ViewScope } from '../types/sharedViews.types';
@@ -123,6 +124,8 @@ const props = defineProps<{
 }>();
 
 const { saveView } = useSharedViews();
+const { useFieldsStore } = useStores();
+const fieldsStore = useFieldsStore();
 const {
   roles,
   users,
@@ -204,6 +207,7 @@ async function submitSaveView() {
       layoutQuery: props.layoutQuery,
       filter: props.filter,
       search: props.search,
+      fieldsStore,
     });
     if (ok) saveViewDialogActive.value = false;
   } finally {
