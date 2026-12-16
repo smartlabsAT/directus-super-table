@@ -14,6 +14,7 @@ import {
   stripLanguageSuffix,
   M2A_COLLECTION_TOKEN,
 } from './displayHeuristics';
+import { ownedAuditUserTarget } from './relationPrimitives';
 import { resolveM2ARelation } from './resolveM2ARelation';
 import { createDescribeHop } from './describeHop';
 import { collectTranslationLanguagePaths } from './resolveRelationalPath';
@@ -377,9 +378,16 @@ export function adjustFieldsForDisplays(
 
         const fieldDef = fieldsStore.getField(parentCollection, fieldKey);
 
+        // Issue #63: a top-level field that owns a many-to-one relation without a
+        // relational special (e.g. audit `user_updated`) expands like a relation.
+        const ownsM2O =
+          !fieldKey.includes('.') &&
+          !!relationsStore &&
+          ownedAuditUserTarget(parentCollection, fieldKey, relationsStore, fieldsStore) !== null;
+
         // Plain field: tokens are already resolved at the parent level — return fieldKey
         // (the template references the field's own value; no path expansion needed).
-        if (!isRelational(fieldDef)) {
+        if (!isRelational(fieldDef) && !ownsM2O) {
           return fieldKey;
         }
 

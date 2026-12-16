@@ -7,13 +7,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Fixed
+- **Readable many-to-one and user columns (#63).** Top-level many-to-one columns now
+  use the following display and key fallbacks when no column template is configured
+  (instead of showing `[object Object]` or an empty cell for a set key):
+  - User columns without a configured display — including `user_created` /
+    `user_updated` — read "first + last name", else the e-mail, else the user id.
+  - Other many-to-one columns without a display keep their readable name (#48) and fall
+    back to the related key when that name is empty.
+  - An explicit `user` display renders like native Directus (avatar, name, e-mail
+    fallback, user popover for the right user); `formatted-value` / `raw` show the key,
+    also next to sub-field columns such as `category.slug`.
+  - Editable key columns that Super Table plans this way (no column template and no
+    `related-values` template in the field settings) keep the inline editor, which edits
+    the key, not the label.
+  - The key is fetched through its own alias, so these columns show the key when the
+    related record is unavailable to the role. For these columns and their sub-field
+    columns (e.g. `user_created.email`), Super Table omits paths it can identify as
+    unreadable, including paths across a to-one relation the role cannot see. Paths
+    across a to-many relation the role cannot see (e.g. a hidden translations relation)
+    cannot be verified; they are requested as before and can still fail.
+- Column templates on `user_created` / `user_updated` (e.g. `{{email}}`) now resolve
+  against the related user and dotted template tokens (e.g. `{{role.name}}`) render their
+  value. A column template is rendered once and shows exactly what it resolves to (empty
+  when the referenced field is empty).
+- Template cells now share one template renderer (column templates, `related-values`
+  field templates, the #48 readable-name fallback, bare `translations` columns): an
+  unresolved or object-valued token renders as empty text instead of a literal
+  `{{token}}` or `[object Object]`.
+
+### Known issues
+- Searching a view that contains a flat relational sub-field column such as
+  `user_created.email` fails with "Unexpected Error": the search builds a flat
+  `user_created.email` filter key, which Directus rejects (pre-existing). Top-level
+  `translations.*` columns use a nested filter and are not affected; nested paths such as
+  `topic.translations.title` are.
+- Nested relational columns such as `project.owner` or `topic.translations.title` show no
+  value (pre-existing).
+- With row-level rules on `directus_users` (e.g. read access to the own record plus only
+  `first_name` for others), Directus withholds the whole related user when any label
+  field is not readable for that row; the column then shows the user id.
+
 ### Internal
 - Test tooling upgraded to Vitest 5 (with `@vitest/ui` and `@vitest/coverage-v8` 5),
   happy-dom 21 and jsdom 31; `chalk` 6 for the Playwright helper scripts. TypeScript
   stays on 6: `vue-tsc` and `typescript-eslint` do not support TypeScript 7 yet.
 - CI runs on Node 22 and 24 instead of 20 and 22 (Node 20 is end-of-life and the new
-  tooling requires Node 22.22.2+ or 24.15+). The built `index.js` is byte-identical to
-  v0.6.5; nothing changes for users of the extension.
+  tooling requires Node 22.22.2+ or 24.15+). The tooling change itself left the built
+  `index.js` byte-identical to v0.6.5.
 - `pnpm test:coverage` enforces its 70% thresholds again: they were nested under a key
   Vitest reads as a file glob and were never checked. `vitest.config.ts` uses
   `import.meta.dirname` instead of `__dirname` (Vite native config loader).

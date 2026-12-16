@@ -5,6 +5,7 @@ import {
   parseTemplateTokens,
   resolveTargetCollection,
   pickHeuristic,
+  heuristicTemplateForTarget,
   parseM2AToken,
   buildM2AFieldPath,
   isM2APrefix,
@@ -441,5 +442,38 @@ describe('stripLanguageSuffix', () => {
   });
   it('handles an empty trailing suffix', () => {
     expect(stripLanguageSuffix('x:')).toBe('x');
+  });
+});
+
+describe('heuristicTemplateForTarget', () => {
+  const fieldsStore = {
+    getField: (c: string, f: string) =>
+      (c === 'files_x' && f === 'title') || (c === 'cats' && f === 'label') ? { field: f } : null,
+  };
+  it('users', () => {
+    expect(heuristicTemplateForTarget('directus_users', fieldsStore)).toBe(
+      '{{first_name}} {{last_name}}'
+    );
+  });
+  it('files fall back to filename_download', () => {
+    expect(heuristicTemplateForTarget('directus_files', fieldsStore)).toBe('{{filename_download}}');
+  });
+  it('fallback fields and null', () => {
+    expect(heuristicTemplateForTarget('cats', fieldsStore)).toBe('{{label}}');
+    expect(heuristicTemplateForTarget('other', fieldsStore)).toBeNull();
+  });
+  it('pickHeuristic keeps rejecting audit fields (no relational special)', () => {
+    const rel = {
+      getRelationsForField: () => [
+        { collection: 'a', field: 'user_updated', related_collection: 'directus_users' },
+      ],
+    };
+    expect(
+      pickHeuristic(
+        { collection: 'a', field: 'user_updated', meta: { special: ['user-updated'] } },
+        rel,
+        fieldsStore
+      )
+    ).toBeNull();
   });
 });
