@@ -17,6 +17,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `pnpm test:coverage` enforces its 70% thresholds again: they were nested under a key
   Vitest reads as a file glob and were never checked. `vitest.config.ts` uses
   `import.meta.dirname` instead of `__dirname` (Vite native config loader).
+- Development dependencies updated within their ranges: Vite 8.4.3, ESLint 10.17,
+  typescript-eslint 8.76, eslint-config-prettier 10.2, Prettier 3.10.3, jsdom 31.3,
+  Playwright 1.66, vue-i18n 11.5.1, vue-router 5.7.1 and `@types/node` 22.20.8
+  (`@types/node` stays on the Node 22 line, the oldest Node the CI tests). This tooling
+  update left the built `index.js` byte-identical to v0.6.5. `pnpm audit --prod` reports no
+  advisories; eight moderate advisories remain in development dependencies only
+  (css-what and semver through `@directus/extensions-sdk`, glob and minimatch through
+  `@vue/test-utils`) and need new releases of those packages.
 
 ## v0.6.5 — Maintenance: dependency updates, Directus 12.7 compatibility, list refresh
 
