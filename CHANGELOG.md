@@ -35,13 +35,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   field templates, the #48 readable-name fallback, bare `translations` columns): an
   unresolved or object-valued token renders as empty text instead of a literal
   `{{token}}` or `[object Object]`.
+- Searching a view that contains relational sub-field columns (e.g.
+  `user_created.email`, `topic.translations.title`, Many-to-Any columns such as
+  `treatment.item:service.name`) no longer fails with "Unexpected Error": these columns
+  are searched through nested filters. Sub-fields that cannot be searched (other types
+  such as dates, booleans or big integers, concealed fields, fields the role cannot
+  read, raw Many-to-Any `item` keys, file-gallery columns) are left out instead of
+  breaking the search.
+- When no field can be searched for the term (e.g. text in a collection whose readable
+  fields are only numbers and dates), the view now shows no rows instead of ignoring
+  the search, unless the role can read no physical column at all. Exact matches: a full
+  UUID or a digits-only integer within the supported range is matched with `_eq`;
+  integers out of the column's range (e.g. a 13-digit EAN on PostgreSQL) no longer break
+  the search. On SQLite, integer values above 2147483647 are not exact-matched.
+- The item count counts each item once when the search crosses a to-many relation,
+  for roles that can read the primary key (roles without it fall back to a plain count,
+  which can count an item once per matching related row). Filters are sent as JSON to
+  avoid the query-string parser's nesting-depth and array-size limits.
 
 ### Known issues
-- Searching a view that contains a flat relational sub-field column such as
-  `user_created.email` fails with "Unexpected Error": the search builds a flat
-  `user_created.email` filter key, which Directus rejects (pre-existing). Top-level
-  `translations.*` columns use a nested filter and are not affected; nested paths such as
-  `topic.translations.title` are.
 - Nested relational columns such as `project.owner` or `topic.translations.title` show no
   value (pre-existing).
 - With row-level rules on `directus_users` (e.g. read access to the own record plus only
