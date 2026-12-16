@@ -1,3 +1,4 @@
+import type { FieldsStoreLike } from '../utils/fieldValidity';
 // Shared types for saving the current view as one or more (possibly shared) bookmarks.
 
 export type ViewScope = 'me' | 'all' | 'specific';
@@ -22,6 +23,8 @@ export interface ViewPresetContext {
   layoutQuery: Record<string, any> | undefined;
   filter: Record<string, any> | null | undefined;
   search: string | null | undefined;
+  /** When given, columns and sorts the table cannot request are left out of the saved view. */
+  fieldsStore?: FieldsStoreLike;
 }
 
 export interface ScopeAvailabilityInput {

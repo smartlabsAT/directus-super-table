@@ -5,7 +5,12 @@ All notable changes to the Super Layout Table Extension will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## v0.6.6 — Readable user and many-to-one columns, relational search
+
+Patch release. Top-level many-to-one and user columns show a readable value instead of
+`[object Object]` (#63), the toolbar search works with relational sub-field columns, and
+views saved by older versions with a legacy sort open again. Verified end-to-end on
+Directus 12.7.0 and 11.11.0.
 
 ### Fixed
 - **Readable many-to-one and user columns (#63).** Top-level many-to-one columns now
@@ -52,10 +57,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for roles that can read the primary key (roles without it fall back to a plain count,
   which can count an item once per matching related row). Filters are sent as JSON to
   avoid the query-string parser's nesting-depth and array-size limits.
+- **Empty table or "Unexpected Error" for views saved by older versions.** A saved view
+  whose sort was stored as an object (`{ "by": "status", "desc": true }`) or as a
+  comma-separated string made the layout fail without a message, so the table stayed
+  empty. The stored sort is now read in every one of these shapes; anything else means no
+  sort. Columns and sorts saved for presentation or group fields (headers, dividers,
+  groups), which hold no data, are left out: requesting them made Directus reject the
+  whole list. Saving a view writes it in the current format: the sort as a list (left out
+  when empty) and without columns or sorts whose top-level field is missing or holds no
+  data.
 
 ### Known issues
 - Nested relational columns such as `project.owner` or `topic.translations.title` show no
   value (pre-existing).
+- Directus' own "Export Items" drawer reads the saved view directly (pre-existing): it does
+  not open for a view whose saved sort still uses the old object format, and its export
+  fails for a view with presentation or group columns. Saving the view as a new view
+  writes it in the current format; changing the sort in the table header fixes the sort.
 - With row-level rules on `directus_users` (e.g. read access to the own record plus only
   `first_name` for others), Directus withholds the whole related user when any label
   field is not readable for that row; the column then shows the user id.

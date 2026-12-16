@@ -10,8 +10,23 @@
 import { splitPathSegments, type DescribeHop } from './resolveRelationalPath';
 import { stripLanguageSuffix } from './displayHeuristics';
 
-interface FieldsStoreLike {
+export interface FieldsStoreLike {
   getField: (collection: string | null, field: string) => unknown;
+}
+
+/** Field special Directus gives alias fields that hold no data (groups, dividers, headers). */
+const NO_DATA_SPECIAL = 'no-data';
+
+/**
+ * Presentation and group fields have no value to read or sort by: requesting one makes the
+ * API reject the whole query, so a column or sort saved for one (older versions allowed it)
+ * is not valid.
+ */
+function holdsData(collection: string, rootField: string, fieldsStore: FieldsStoreLike): boolean {
+  const field = fieldsStore.getField(collection, rootField);
+  if (!field) return false;
+  const special = (field as { meta?: { special?: unknown } }).meta?.special;
+  return !(Array.isArray(special) && special.includes(NO_DATA_SPECIAL));
 }
 
 /**
@@ -35,7 +50,8 @@ function normalizeFieldKey(key: string, stripSortPrefix: boolean): string {
 /**
  * Returns true when the field reference can still be resolved against the
  * current collection schema. Dotted notation (relations, translations) is
- * accepted as long as the root field exists on the parent collection.
+ * accepted as long as the root field exists on the parent collection and
+ * holds data (presentation and group fields do not).
  */
 export function isFieldValid(
   fieldKey: string | null | undefined,
@@ -48,7 +64,7 @@ export function isFieldValid(
   const rootField = normalized.split('.')[0];
   if (!rootField) return false;
 
-  return !!fieldsStore.getField(collection, rootField);
+  return holdsData(collection, rootField, fieldsStore);
 }
 
 /**
@@ -66,7 +82,7 @@ export function isSortFieldValid(
   const rootField = normalized.split('.')[0];
   if (!rootField) return false;
 
-  return !!fieldsStore.getField(collection, rootField);
+  return holdsData(collection, rootField, fieldsStore);
 }
 
 /**
