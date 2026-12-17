@@ -35,7 +35,8 @@ jobs:
         run: pnpm run quality
       
       - name: Run tests
-        run: pnpm test -- --run
+        # The JSON report gives the release notes the real number of passed tests
+        run: pnpm exec vitest run --reporter=default --reporter=json --outputFile=vitest-results.json
       
       - name: Build extension
         run: pnpm run build
@@ -46,57 +47,74 @@ jobs:
           cp index.js release/
           cp package.json release/
           cp README.md release/ 2>/dev/null || echo "No README.md found"
+          cp LICENSE release/
           cd release
-          tar -czf ../super-layout-table-${{ github.ref_name }}.tar.gz *
+          tar -czf "../super-layout-table-${GITHUB_REF_NAME}.tar.gz" -- *
           cd ..
       
       - name: Check if release exists
         id: check_release
         run: |
-          if gh release view ${{ github.ref_name }} &>/dev/null; then
-            echo "exists=true" >> $GITHUB_OUTPUT
+          if gh release view "$GITHUB_REF_NAME" &>/dev/null; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
             echo "Release already exists, will upload assets only"
           else
-            echo "exists=false" >> $GITHUB_OUTPUT
+            echo "exists=false" >> "$GITHUB_OUTPUT"
             echo "Release does not exist, will create it"
           fi
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       
+      - name: Write release notes (if not exists)
+        # The section of this version from CHANGELOG.md ("## vX.Y.Z ..." up to the next "## "),
+        # followed by installation and the results of the checks above. A new release without
+        # a changelog section fails here instead of publishing notes without its changes.
+        if: steps.check_release.outputs.exists == 'false'
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          PASSED_TESTS=$(node -p "require('./vitest-results.json').numPassedTests")
+          {
+            awk -v version="$VERSION" '
+              $0 == "## v" version || index($0, "## v" version " ") == 1 { found = 1; next }
+              found && /^## / { exit }
+              found && NF { content = 1 }
+              found
+              END {
+                if (!content) {
+                  print "CHANGELOG.md has no section \"## v" version "\" with content" > "/dev/stderr"
+                  exit 1
+                }
+              }
+            ' CHANGELOG.md
+            echo
+            echo "### Installation"
+            echo "Install \`directus-extension-super-table\` from the Marketplace in the Directus app or with npm,"
+            echo "or extract the archive below into \`extensions/directus-extension-super-table/\` of your"
+            echo "Directus project and restart Directus."
+            echo
+            echo "### Checks"
+            echo "- Type check, ESLint and Prettier (\`pnpm run quality\`): passed"
+            echo "- Tests: ${PASSED_TESTS} passed"
+            echo "- Build: successful"
+          } > release-notes.md
+          cat release-notes.md
+
       - name: Create GitHub Release (if not exists)
         if: steps.check_release.outputs.exists == 'false'
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v2
         with:
           files: super-layout-table-${{ github.ref_name }}.tar.gz
           generate_release_notes: true
-          body: |
-            ## Super Layout Table Extension for Directus
-            
-            ### Installation
-            1. Download the release archive
-            2. Extract to your Directus extensions folder
-            3. Restart Directus
-            
-            ### Quality Checks
-            - ✅ TypeScript: No errors
-            - ✅ ESLint: No errors or warnings  
-            - ✅ Prettier: Properly formatted
-            - ✅ Tests: 39 tests passed (100%)
-            - ✅ Build: Successful
-            
-            ### Test Coverage
-            - 🧬 Translation/Language Detection: 18 tests
-            - 🛡️ Field Support & Security: 21 tests
-            - 📊 Data Integrity & Performance validated
+          body_path: release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       
       - name: Upload assets to existing release
         if: steps.check_release.outputs.exists == 'true'
         run: |
-          echo "Uploading assets to existing release ${{ github.ref_name }}"
-          gh release upload ${{ github.ref_name }} \
-            super-layout-table-${{ github.ref_name }}.tar.gz \
+          echo "Uploading assets to existing release $GITHUB_REF_NAME"
+          gh release upload "$GITHUB_REF_NAME" \
+            "super-layout-table-${GITHUB_REF_NAME}.tar.gz" \
             --clobber
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
