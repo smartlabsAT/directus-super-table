@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { 
   isFieldEditable, 
+  passesEditGuards,
+  isRelationalColumn,
   getFieldEditWarning,
   getFieldSupportLevel
 } from '@/utils/fieldSupport';
@@ -243,6 +245,54 @@ describe('fieldSupport', () => {
         expect(typeof warning).toBe('string');
         expect(['full', 'partial', 'none', 'readonly']).toContain(supportLevel);
       }).not.toThrow();
+    });
+  });
+
+  describe('passesEditGuards', () => {
+    it('should return false for null, readonly and system flags', () => {
+      expect(passesEditGuards(null)).toBe(false);
+      expect(passesEditGuards({ meta: { readonly: true } } as any)).toBe(false);
+      expect(passesEditGuards({ schema: { is_primary_key: true } } as any)).toBe(false);
+      expect(passesEditGuards({ schema: { is_generated: true } } as any)).toBe(false);
+      expect(passesEditGuards({ schema: { has_auto_increment: true } } as any)).toBe(false);
+    });
+
+    it('should return false for readonly and sensitive field keys', () => {
+      expect(passesEditGuards({ meta: {} } as any, 'user_created')).toBe(false);
+      expect(passesEditGuards({ meta: {} } as any, 'api_token')).toBe(false);
+    });
+
+    it('should return true for a plain field', () => {
+      expect(passesEditGuards({ meta: {} } as any, 'title')).toBe(true);
+    });
+  });
+
+  describe('isRelationalColumn', () => {
+    it.each(['m2o', 'o2m', 'm2m', 'm2a'])('should detect the %s special flag', (flag) => {
+      expect(isRelationalColumn({ meta: { special: [flag] } } as any, 'author')).toBe(true);
+    });
+
+    it('should not treat translation columns with a relational special as relational', () => {
+      expect(
+        isRelationalColumn({ meta: { special: ['m2o'] } } as any, 'translations.title')
+      ).toBe(false);
+    });
+
+    it('should not treat translation columns as relational', () => {
+      expect(isRelationalColumn({ meta: { special: null } } as any, 'translations.title')).toBe(false);
+    });
+
+    it('should fall back to dot notation when special is missing', () => {
+      expect(isRelationalColumn({ meta: { special: null } } as any, 'author.name')).toBe(true);
+      expect(isRelationalColumn({ meta: {} } as any, 'author.name')).toBe(true);
+    });
+
+    it('should let an array without a relational flag win over the dot check', () => {
+      expect(isRelationalColumn({ meta: { special: [] } } as any, 'author.name')).toBe(false);
+    });
+
+    it('should return false for plain fields', () => {
+      expect(isRelationalColumn({ meta: {} } as any, 'title')).toBe(false);
     });
   });
 });

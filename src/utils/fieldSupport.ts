@@ -9,10 +9,16 @@ import {
   SPECIAL_FIELD_CONDITIONS,
 } from '../constants/supportedFields';
 
+/** Special flags that mark a field as relational (mirrors the cell renderer). */
+const RELATIONAL_SPECIALS: readonly string[] = ['m2o', 'o2m', 'm2m', 'm2a'];
+
+/** Prefix of translation columns, which use dot notation but are not relational cells. */
+const TRANSLATIONS_PREFIX = 'translations.';
+
 /**
- * Check if a field is editable based on its type and interface
+ * The non-type part of isFieldEditable: system flags, readonly lists and sensitive names.
  */
-export function isFieldEditable(field: Field | null, fieldKey?: string): boolean {
+export function passesEditGuards(field: Field | null, fieldKey?: string): boolean {
   if (!field) return false;
 
   // Check for readonly meta flag
@@ -36,6 +42,36 @@ export function isFieldEditable(field: Field | null, fieldKey?: string): boolean
     );
     if (isSensitive) return false;
   }
+
+  return true;
+}
+
+/**
+ * Whether a column renders through the relational cell branch.
+ * `columnKey` is the column key without a `:lang` suffix.
+ */
+export function isRelationalColumn(field: Field | null, columnKey: string): boolean {
+  if (!field) return false;
+
+  // Translation fields use dot notation but are not relational cells
+  if (columnKey.startsWith(TRANSLATIONS_PREFIX)) return false;
+
+  // Check for relational special flags
+  const special = field.meta?.special;
+  if (Array.isArray(special)) {
+    return special.some((s) => RELATIONAL_SPECIALS.includes(s));
+  }
+
+  // Check if field key contains dot notation (nested field)
+  return columnKey.includes('.');
+}
+
+/**
+ * Check if a field is editable based on its type and interface
+ */
+export function isFieldEditable(field: Field | null, fieldKey?: string): boolean {
+  if (!passesEditGuards(field, fieldKey)) return false;
+  if (!field) return false;
 
   // Check interface support FIRST for special cases
   const interfaceType = field.meta?.interface || field.interface;
