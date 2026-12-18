@@ -5,6 +5,42 @@ All notable changes to the Super Layout Table Extension will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+Relational fields can be edited from the table in Directus' own item drawer. Minimum
+Directus version is now 11.10.0.
+
+### Added
+- **Relational fields editable in a side drawer (#61).** In edit mode, eligible top-level
+  many-to-one (including single files), one-to-many, many-to-many, files and many-to-any
+  cells open the native Directus drawer with only that field. Saving sends one `PATCH`
+  for the field and the table reloads. Existing inline editors keep precedence; audit and
+  read-only fields are excluded; unreadable columns are hidden; translations, nested
+  columns, image fields, a many-to-any junction's `item` field and the draft view on
+  Directus 12 stay as before.
+  - A recognised rejection of the write shows `Save failed` with the error message and
+    reopens the drawer with your change (only if no newer drawer was opened and the
+    target is still editable). Every other save error shows `Save not confirmed` ("The server
+    did not confirm the change. It may or may not have been saved; check the value before
+    trying again."), reloads the table and does not reopen. The table never retries the
+    `PATCH` automatically.
+
+### Changed
+- **Minimum Directus version is 11.10.0.** Installations on Directus 11.0 to 11.9 stay
+  on 0.6.6.
+
+### Fixed
+- After switching to another collection, rows of the previous collection could stay
+  visible (and editable) for a moment. Rows now stay bound to the collection they were
+  loaded for, late row lists of the previous collection are discarded (the pagination
+  count can still be stale), pending local inline edits are discarded on a switch (saves
+  already running keep their target), and the table reloads even while a manual sort is
+  still saving.
+- Inline-popover save errors show the server's message (`errors[0].message`, e.g. a
+  validation message) when present instead of a generic network text; a missing permission
+  still shows "You do not have permission to update this field". The direct boolean toggle
+  still shows the plain error message.
+
 ## v0.6.6 — Readable user and many-to-one columns, relational search
 
 Patch release. Top-level many-to-one and user columns show a readable value instead of

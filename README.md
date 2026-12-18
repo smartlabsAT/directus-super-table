@@ -7,9 +7,9 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-Strict-blue)
 ![ESLint](https://img.shields.io/badge/ESLint-0%20errors-brightgreen)
 ![Prettier](https://img.shields.io/badge/code%20style-prettier-ff69b4)
-![Directus](https://img.shields.io/badge/Directus-v11+-00B896)
+![Directus](https://img.shields.io/badge/Directus-v11.10+-00B896)
 
-A powerful and feature-rich table layout extension for Directus 11 and 12 that enhances the default table view with advanced functionality including inline editing, quick filters, shareable saved views, and custom cell rendering.
+A powerful and feature-rich table layout extension for Directus 11.10+ and 12 that enhances the default table view with advanced functionality including inline editing, quick filters, shareable saved views, and custom cell rendering.
 
 
 ![Super Table Demo](https://raw.githubusercontent.com/smartlabsAT/directus-super-table/main/demo/super-table-demo.gif)
@@ -141,7 +141,7 @@ Edit data directly in the table without opening a separate form:
    - Select: Dropdown menu
    - Date/Time: Full date picker with calendar
    - Color: Color picker with alignment support
-   - Image/File: File browser with larger previews
+   - Images (`file-image`/`image`): File browser with larger previews
 3. **Unified Header Actions**:
    - Save/Cancel buttons in the popover header for all field types
    - Consistent UI across all editors
@@ -149,8 +149,45 @@ Edit data directly in the table without opening a separate form:
 4. **Saving**: Click save button (✓) or press Enter
 5. **Canceling**: Click cancel button (✗) or press Escape
 
-> **Note:** Relational fields (M2O, O2M, M2M, M2A) are display-only and are not
-> editable inline — open the item detail view to edit them.
+#### Editing relational fields
+In edit mode, a click on an eligible relational cell (many-to-one including single files,
+one-to-many, many-to-many, files, many-to-any) opens Directus' own item drawer showing
+only that field, with the field's configured interface. Saving sends one `PATCH` with just
+that field; the table then reloads (an active filter can hide the changed row). Cancelling
+sends no `PATCH` for the field; with unsaved changes Directus asks before discarding.
+
+Eligible top-level relations open the drawer. Existing inline editors keep precedence
+(e.g. a foreign key without a relational `special` flag and with a plain `input` interface
+stays inline). Audit and read-only fields are excluded, also for admins (e.g.
+`user_created`). Unreadable columns are hidden. The field needs update permission; row-level
+update rules are enforced by the API, so such a row cannot be changed. Rows whose primary
+key is `0`, empty or `+` do not open the drawer.
+
+Not in the drawer: translations, nested columns such as `author.name`, image fields (they
+keep the inline image editor), the polymorphic `item` field of a many-to-any junction
+collection, and the draft view of a versioned collection on Directus 12 (the table shows
+main items only).
+
+**Save errors** follow exactly two paths:
+- A recognised rejection of the write shows `Save failed` with the error message. The
+  drawer reopens with your change only if no newer drawer was opened and the target is
+  still editable; otherwise you only get the notification.
+- Every other outcome (any other 400 such as an unknown code or an error from a read hook,
+  5xx, gateway errors, network errors, timeouts) shows `Save not confirmed`: "The server
+  did not confirm the change. It may or may not have been saved; check the value before
+  trying again." The table reloads and does not reopen the drawer. It never retries the
+  `PATCH` automatically.
+
+**Limits**
+- Cancelling cannot undo actions the interface has already performed, e.g. permanent
+  delete in block interfaces.
+- A reopen after a rejected save relies on standard Directus error payloads. A blocking
+  flow or hook on the item read after a committed write (a custom hook, a flow's "throw
+  error" operation, or a condition on an operation result) can raise a write-rejection code
+  that looks like a real rejection. Saving the reopened drawer again could then repeat a
+  create.
+- In Directus 12.7 collaboration mode with one participant, the drawer shows no discard
+  prompt (host behaviour).
 
 ### Column Management
 Customize which columns are displayed and how:
@@ -252,7 +289,7 @@ super-layout-table/
 ### Prerequisites
 - Node.js 22.22.2+ or 24.15+ for development tooling (CI runs on 22.x and 24.x)
 - pnpm package manager
-- Directus 11 and 12 (verified on 11.11.0 and 12.7.0)
+- Directus 11.10+ and 12 (verified on 11.11.0 and 12.7.0)
 
 ### Setup Development Environment
 ```bash
@@ -402,7 +439,7 @@ Contributions are welcome! Please follow these guidelines:
 - Make sure "Edit Mode" is enabled in the Layout Options sidebar
 - Check field permissions in Directus (no update permission = read-only)
 - Ensure fields are not configured as read-only
-- Note: relational fields (M2O, O2M, M2M, M2A) are display-only by design
+- Note: relational fields (M2O, O2M, M2M, M2A) are mostly drawer-edited: existing inline editors take precedence, other eligible relations open the item drawer (see "Editing relational fields")
 
 ### Performance issues
 - Choose a smaller page size (the per-page selector defaults to 25)
@@ -422,5 +459,5 @@ For issues, questions, or feature requests, please create an issue in the reposi
 
 ## Credits
 
-Built for Directus 11+ by the community.
+Built for Directus 11.10+ and 12 by the community.
 Special thanks to all contributors and testers.
