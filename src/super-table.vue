@@ -200,7 +200,7 @@
           :field="header.field"
           :edits="edits[item[getPrimaryKeyFieldName()]]?.[header.value]"
           :get-display-value="getFromAliasedItem"
-          :saving="savingCells[`${item[getPrimaryKeyFieldName()]}_${header.value}`]"
+          :saving="savingCells[savingCellKey(item[getPrimaryKeyFieldName()], header.value)]"
           :edit-mode="editMode"
           :align="header.align"
           :direct-boolean-toggle="(layoutOptions as any)?.directBooleanToggle"
@@ -209,8 +209,12 @@
           :column-displays="(layoutOptions as any)?.columnDisplays"
           :relational-plan="relationalPlans[header.value]"
           :foreign-key="plannedForeignKey(item, header.value)"
+          :relational-editable="relationalEditableColumns.has(header.value)"
           @update="updateFieldValue"
           @save="autoSaveEdits"
+          @open-relational-editor="
+            (primaryKey, field) => relationalEditor.open({ collection, primaryKey, field })
+          "
         />
       </template>
     </v-table>
@@ -234,6 +238,22 @@
         </v-button>
       </div>
     </div>
+
+    <!-- Issue #61: relational edit drawer. Outside the table's v-if chain so a
+         reload keeps it mounted; one keyed instance per opening, kept mounted
+         (inactive) after a close until the next opening replaces it. -->
+    <RelationalEditorDrawer
+      v-if="relationalEditor.opening.value"
+      :key="relationalEditor.opening.value.id"
+      :opening-id="relationalEditor.opening.value.id"
+      :active="relationalEditor.opening.value.active"
+      :collection="relationalEditor.opening.value.collection"
+      :primary-key="relationalEditor.opening.value.primaryKey"
+      :field="relationalEditor.opening.value.field"
+      :edits="relationalEditor.opening.value.edits"
+      @save="relationalEditor.save"
+      @close="relationalEditor.close"
+    />
 
     <!-- Pagination Footer -->
     <div class="footer" v-if="hasRenderableData">
@@ -280,7 +300,7 @@
 <script lang="ts" setup>
 import { ref, computed, toRefs, watch, unref, onMounted, onUnmounted, type Ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { debounce } from 'lodash';
 import { useStores, useCollection, useSync, useApi } from '@directus/extensions-sdk';
 import { formatTitle } from '@directus/format-title';
@@ -293,6 +313,10 @@ import { appendAliasKeys } from './utils/planRelationalColumns';
 import { useLanguageSelector } from './composables/useLanguageSelector';
 import { useTableSort } from './composables/useTableSort';
 import { useTableEdits } from './composables/useTableEdits';
+import {
+  useRelationalEditor,
+  type RelationalEditorTarget,
+} from './composables/useRelationalEditor';
 import { useTablePagination } from './composables/useTablePagination';
 import { useTableFields } from './composables/useTableFields';
 import { useFilterPresets } from './composables/useFilterPresets';
@@ -312,12 +336,19 @@ import { readablePrimaryKeyField } from './utils/filterUsesSome';
 import { buildDeep } from './utils/buildNestedM2ADeep';
 import { buildQueryFingerprint } from './utils/buildQueryFingerprint';
 import { createCoalescedRunner } from './utils/coalesce';
+import {
+  canEditRelationalTarget,
+  isDrawerEditableField,
+  isRelationalEditingView,
+} from './utils/relationalDrawer';
+import { savingCellKey } from './utils/savingCellKey';
 import { PER_PAGE_OPTIONS } from './constants/pagination';
 import { DEFAULT_LANGUAGES } from './constants/languages';
 import EditableCellRelational from './components/EditableCellRelational.vue';
 import RenameFieldDialog from './components/RenameFieldDialog.vue';
 import QuickFilters from './components/QuickFilters.vue';
 import LanguageSelectionDialog from './components/LanguageSelectionDialog.vue';
+import RelationalEditorDrawer from './components/RelationalEditorDrawer.vue';
 import type { Field, Filter, Item } from '@directus/types';
 import type { LayoutOptions, LayoutQuery } from './types/table.types';
 
@@ -345,6 +376,7 @@ const emit = defineEmits<{
 // Composables
 const { t } = useI18n();
 const router = useRouter();
+const currentRoute = useRoute();
 const api = useApi();
 const { useFieldsStore, useRelationsStore, useNotificationsStore } = useStores();
 const fieldsStore = useFieldsStore();
@@ -358,8 +390,13 @@ const layoutQuery = useSync(props, 'layoutQuery', emit);
 
 // Collection info
 const { collection, filter, search, readonly } = toRefs(props);
-// @ts-expect-error — Vue peer-dep skew between SDK and host: RefSymbol mismatch
-const { primaryKeyField, fields: fieldsInCollection, sortField } = useCollection(collection);
+const {
+  primaryKeyField,
+  fields: fieldsInCollection,
+  sortField,
+  info: collectionInfo,
+  // @ts-expect-error — Vue peer-dep skew between SDK and host: RefSymbol mismatch
+} = useCollection(collection);
 
 // Helper to get primary key field name with proper typing
 const getPrimaryKeyFieldName = () => {
@@ -947,6 +984,9 @@ const loading = tableApi.loading;
 const error = tableApi.error;
 // Use our own items ref for local state management (like Directus does)
 const items = ref<Item[]>([]);
+// The collection the shown rows were fetched for (null while none are loaded).
+// Directus reuses this layout instance when the user switches collection.
+const itemsCollection = ref<string | null>(null);
 const itemCount = tableApi.filterCount;
 
 // Calculate totalPages
@@ -968,6 +1008,7 @@ const hasRenderableData = computed(
 // gets a primary key confirmed by the role-filtered fields: without one it
 // goes straight to `count(*)` instead of a failing `countDistinct` request.
 async function getItems() {
+  const requestedCollection = collection.value;
   // The count only validates the page for the view it was requested for.
   const requestedView = JSON.stringify([collection.value, combinedFilter.value, limit.value]);
   try {
@@ -991,7 +1032,11 @@ async function getItems() {
         )
         .catch(() => undefined),
     ]);
+    // Rows of a collection that is no longer shown are dropped; the collection
+    // watcher has already scheduled the fetch for the current collection.
+    if (collection.value !== requestedCollection) return;
     items.value = itemsResult?.data || [];
+    itemsCollection.value = requestedCollection;
     // A delete/archive/filter change can leave the page past the end. Only a
     // freshly fetched count for the still-current view may move the page.
     const viewUnchanged =
@@ -1070,13 +1115,79 @@ function onToggleSelectAll() {
 }
 
 // Edits tracking
-const { edits, savingCells, updateFieldValue, autoSaveEdits } = useTableEdits(
+const { edits, savingCells, updateFieldValue, autoSaveEdits, resetEdits } = useTableEdits(
   collection,
   computed(() => primaryKeyField?.value || (primaryKeyField as any) || undefined),
   items,
   scheduleGetItems,
   translationConfig.value.languageCodeField
 );
+
+// A collection switch drops the previous collection's rows and pending edits at
+// once (edits are keyed by primary key only), so nothing of it can be shown or
+// saved under the new collection's name, inline or in the drawer. It loads the
+// new rows itself: the fingerprint watcher skips scheduling during a manual
+// sort. The coalesced runner merges both calls into one request.
+watch(collection, () => {
+  items.value = [];
+  itemsCollection.value = null;
+  resetEdits();
+  scheduleGetItems();
+});
+
+// Issue #61: relational cells open Directus' own item drawer in edit mode.
+// The view gate uses the schema primary key only (no 'id' fallback): without a
+// resolvable key there is no item to open. Rows fetched for another collection
+// (a collection switch while the new rows load) never open the drawer.
+const relationalEditingView = computed<boolean>(
+  () =>
+    itemsCollection.value === collection.value &&
+    isRelationalEditingView({
+      editMode: editMode.value,
+      readonly: !!readonly.value,
+      primaryKeyField: primaryKeyField?.value?.field,
+      versioned: !!collectionInfo.value?.meta?.versioning,
+      versionQuery: currentRoute.query.version,
+    })
+);
+
+/** Whether a column of this collection may open the relational drawer (view gate excluded). */
+function isRelationalColumnEditable(fieldKey: string): boolean {
+  return isDrawerEditableField({
+    collection: collection.value,
+    fieldKey,
+    // The store answers `undefined` or `false` (nested paths) for unknown keys.
+    field: fieldsStore.getField(collection.value, fieldKey) || null,
+    collectionFields: fieldsInCollection.value,
+    relations: relationsStore.getRelationsForField(collection.value, fieldKey) ?? [],
+    canRead: permissions.canRead,
+    canUpdate: permissions.canUpdate,
+  });
+}
+
+const relationalEditableColumns = computed<Set<string>>(
+  () =>
+    new Set(
+      relationalEditingView.value
+        ? tableHeaders.value
+            .map((header): string => header.value)
+            .filter(isRelationalColumnEditable)
+        : []
+    )
+);
+
+const relationalEditor = useRelationalEditor({
+  api,
+  canEdit: (target: RelationalEditorTarget): boolean =>
+    canEditRelationalTarget(target, {
+      collection: collection.value,
+      viewAllowed: relationalEditingView.value,
+      isColumnEditable: isRelationalColumnEditable,
+    }),
+  refresh: refreshItems,
+  notify: (notification) => notificationsStore.add(notification),
+  savingCells,
+});
 
 // Field management
 const {
