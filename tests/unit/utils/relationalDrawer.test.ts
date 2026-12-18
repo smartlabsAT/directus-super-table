@@ -40,6 +40,15 @@ describe('isDrawerEditableField', () => {
     expect(isDrawerEditableField(check({ field: f }))).toBe(true);
   });
 
+  it('rejects a hidden relational field (the form would show no field)', () => {
+    const f = fieldOf(
+      'tags',
+      { special: ['m2m'], interface: 'list-m2m', hidden: true },
+      { type: 'alias' }
+    );
+    expect(isDrawerEditableField(check({ field: f }))).toBe(false);
+  });
+
   it('accepts an o2m alias', () => {
     const f = fieldOf('children', { special: ['o2m'] }, { type: 'alias' });
     expect(isDrawerEditableField(check({ field: f }))).toBe(true);

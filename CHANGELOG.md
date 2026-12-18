@@ -15,7 +15,8 @@ Directus version is now 11.10.0.
   many-to-one (including single files), one-to-many, many-to-many, files and many-to-any
   cells open the native Directus drawer with only that field. Saving sends one `PATCH`
   for the field and the table reloads. Existing inline editors keep precedence; audit and
-  read-only fields are excluded; unreadable columns are hidden; translations, nested
+  read-only fields, hidden fields (`meta.hidden`) and names containing `password`, `secret`,
+  `token`, `key`, `hash` or `salt` are excluded; unreadable columns are hidden; translations, nested
   columns, image fields, a many-to-any junction's `item` field and the draft view on
   Directus 12 stay as before.
   - A recognised rejection of the write shows `Save failed` with the error message and

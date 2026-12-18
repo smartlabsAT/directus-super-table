@@ -163,6 +163,11 @@ stays inline). Audit and read-only fields are excluded, also for admins (e.g.
 update rules are enforced by the API, so such a row cannot be changed. Rows whose primary
 key is `0`, empty or `+` do not open the drawer.
 
+Fields with `meta.hidden` do not open the drawer. A field hidden by a condition on some rows
+can still open an empty drawer (limitation). Fields whose name contains `password`, `secret`,
+`token`, `key`, `hash` or `salt` (this also catches e.g. `keywords`), and the read-only names
+`id`, `date_created`, `date_updated`, `user_created` and `user_updated`, do not open the drawer.
+
 Not in the drawer: translations, nested columns such as `author.name`, image fields (they
 keep the inline image editor), the polymorphic `item` field of a many-to-any junction
 collection, and the draft view of a versioned collection on Directus 12 (the table shows

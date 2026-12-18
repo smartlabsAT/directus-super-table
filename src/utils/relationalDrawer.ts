@@ -54,6 +54,8 @@ export function isDrawerEditableField(check: DrawerFieldCheck): boolean {
   const specials = field.meta?.special ?? [];
   if (specials.includes(SPECIAL_TRANSLATIONS)) return false;
   if (AUDIT_SPECIALS.some((s) => specials.includes(s))) return false;
+  // Directus' form omits hidden fields, so the drawer would open empty
+  if (field.meta?.hidden === true) return false;
   const fieldInterface = getInterface(field);
   if (fieldInterface && IMAGE_INTERFACES.includes(fieldInterface)) return false;
   const isJunctionItem = check.relations.some(

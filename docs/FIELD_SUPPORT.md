@@ -55,6 +55,11 @@ Detection goes by the field's relation, not by interface name.
 - Audit fields (e.g. `user_created`) and read-only fields are excluded, also for admins;
   the field needs update permission (row-level rules are enforced by the API); unreadable
   columns are hidden; rows with primary key `0`, empty or `+` do not open the drawer
+- Hidden fields (`meta.hidden`) do not open the drawer; a field hidden by a condition on
+  some rows can still open an empty drawer (limitation)
+- Name guard: names containing `password`, `secret`, `token`, `key`, `hash` or `salt` (also
+  e.g. `keywords`) and the names `id`, `date_created`, `date_updated`, `user_created`,
+  `user_updated` do not open the drawer
 - ❌ `translations` - keeps its own edit path
 - ❌ Nested relational columns such as `author.name` (not editable)
 - ❌ Image fields (`file-image`, `image`) - keep the inline image editor

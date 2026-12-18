@@ -152,7 +152,7 @@
       </template>
     </InlineEditPopover>
 
-    <!-- Issue #63: display-only relational column (e.g. special m2o) rendered from its column plan -->
+    <!-- Issue #63: relational column rendered from its column plan (e.g. special m2o); drawer-editable when eligible, otherwise display-only -->
     <div
       v-else-if="plannedOutput"
       class="editable-cell relational"
