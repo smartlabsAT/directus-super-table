@@ -3,6 +3,7 @@ import type { Field } from '@directus/types';
 import type { Edits } from '../types/table.types';
 import { useTableApi } from './api';
 import { useStores } from '@directus/extensions-sdk';
+import { SAVE_FAILED_TITLE, formatSaveError } from '../utils/saveError';
 
 export function useTableEdits(
   collection: Ref<string>,
@@ -115,12 +116,11 @@ export function useTableEdits(
       // Refresh the item data
       await getItems();
     } catch (error: any) {
-      const status = error?.response?.status ?? error?.status;
-      const message =
-        status === 403
-          ? 'You do not have permission to update this field'
-          : error?.message || 'Failed to save changes';
-      notificationsStore.add({ type: 'error', title: 'Save failed', text: message });
+      notificationsStore.add({
+        type: 'error',
+        title: SAVE_FAILED_TITLE,
+        text: formatSaveError(error),
+      });
     } finally {
       // Clear saving state
       for (const field of Object.keys(changes)) {
