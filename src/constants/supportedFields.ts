@@ -82,7 +82,9 @@ export const SUPPORTED_INTERFACES: Record<string, boolean | 'partial'> = {
   color: true, // Supported with ColorCell
   'input-color': false, // Advanced color picker not supported yet
 
-  // Relational interfaces - NOT supported for inline editing
+  // Relational interfaces. These entries no longer decide relational cells: they are
+  // edited in Directus' own drawer under the rules in src/utils/relationalDrawer.ts.
+  // The interface ids Directus uses are listed in docs/FIELD_SUPPORT.md.
   'many-to-one': false,
   'one-to-many': false,
   'many-to-many': false,

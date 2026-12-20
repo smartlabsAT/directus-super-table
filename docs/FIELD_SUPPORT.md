@@ -42,12 +42,36 @@ This extension includes field type validation to prevent data corruption. Only t
 - ✅ `time` - Time picker
 - ✅ `timestamp` - Timestamp with seconds
 
-## Unsupported Fields
+## Relational Fields (Drawer Editing)
+Existing inline editors take precedence. Other eligible relations open the item drawer:
+in edit mode an eligible cell opens Directus' own item drawer with only that field (rules in `src/utils/relationalDrawer.ts`).
+Detection goes by the field's relation, not by interface name.
+
+- ✅ Eligible top-level relations: many-to-one (`select-dropdown-m2o`, `file`),
+  one-to-many (`list-o2m`), many-to-many (`list-m2m`, `files`), many-to-any (`list-m2a`)
+  and custom interfaces on relational fields, including PDFs and multiple files
+- Existing inline editors keep precedence (e.g. a foreign key without a relational
+  `special` flag and with a plain `input` interface stays inline)
+- Audit fields (e.g. `user_created`) and read-only fields are excluded, also for admins;
+  the field needs update permission (row-level rules are enforced by the API); unreadable
+  columns are hidden; rows with primary key `0`, empty or `+` do not open the drawer
+- Hidden fields (`meta.hidden`) do not open the drawer; a field hidden by a condition on
+  some rows can still open an empty drawer (limitation)
+- Name guard: names containing `password`, `secret`, `token`, `key`, `hash` or `salt` (also
+  e.g. `keywords`) and the names `id`, `date_created`, `date_updated`, `user_created`,
+  `user_updated` do not open the drawer
+- ❌ `translations` - keeps its own edit path
+- ❌ Nested relational columns such as `author.name` (not editable)
+- ❌ Image fields (`file-image`, `image`) - keep the inline image editor
+- ❌ The polymorphic `item` field of a many-to-any junction collection
+- ❌ Draft view of a versioned collection on Directus 12
+
+## Unsupported Fields (Inline Popover)
 
 ### File Fields (Non-Image)
-- ❌ `file` - General files (PDFs, Word, Excel, etc.)
-- ❌ `files` - Multiple file selection
-- Note: Only IMAGE files are supported, not documents
+- ❌ Inline popover: `file` and `files` (PDFs, Word, Excel, etc.) have no inline editor
+- They are relational and open the drawer instead (see "Relational Fields (Drawer Editing)")
+- Note: Only IMAGE files are supported inline, not documents
 
 ### Tags & Complex Fields
 - ❌ `tags` - Tag input (Issue #10)
@@ -58,13 +82,6 @@ This extension includes field type validation to prevent data corruption. Only t
 - ❌ `hash` - Password/hash fields
 - ❌ `input-hash` - Hash input
 - ❌ `input-password` - Password input
-
-### Relational Fields
-- ❌ `many-to-one`
-- ❌ `one-to-many`
-- ❌ `many-to-many`
-- ❌ `many-to-any`
-- ❌ `translations` - Complex translation interface
 
 ### Other Unsupported Types
 - ❌ `geometry` - Geographic data
@@ -121,8 +138,8 @@ To add support for a new field type:
 ## Important Notes
 
 ### Image vs File Fields
-- **Images Only**: The extension supports ONLY image files (`file-image`, `image` interfaces)
-- **No Documents**: General file fields for PDFs, Word docs, etc. are NOT supported
+- **Images Only inline**: Only image fields (`file-image`, `image` interfaces) use the inline file picker
+- **No Documents inline**: General file fields for PDFs, Word docs, etc. have no inline editor; they open the drawer
 - **UUID Handling**: Image fields using UUID references are automatically detected and supported
 
 ### No Partial Support
@@ -141,8 +158,7 @@ This feature prioritizes data integrity over convenience. Fields are disabled by
 ## Known Limitations
 
 1. **Tags Fields** (Issue #10): Complex implementation needed
-2. **Multiple Files**: Not yet implemented
-3. **Document Files**: Only images supported, not PDFs/docs
+2. **Multiple Files / Document Files**: No inline editor (only images inline); they open the relational drawer
 
 ## Recent Fixes
 

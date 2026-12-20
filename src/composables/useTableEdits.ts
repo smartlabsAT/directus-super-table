@@ -3,6 +3,8 @@ import type { Field } from '@directus/types';
 import type { Edits } from '../types/table.types';
 import { useTableApi } from './api';
 import { useStores } from '@directus/extensions-sdk';
+import { SAVE_FAILED_TITLE, formatSaveError } from '../utils/saveError';
+import { savingCellKey } from '../utils/savingCellKey';
 
 export function useTableEdits(
   collection: Ref<string>,
@@ -41,10 +43,13 @@ export function useTableEdits(
     // Save the most recent change (usually only one item is edited at a time)
     const itemId = itemsWithChanges[itemsWithChanges.length - 1];
     const changes = edits.value[itemId];
+    // The item belongs to the collection shown now; a switch during the save must
+    // not send the remaining fields to the next collection.
+    const targetCollection = collection.value;
 
     // Mark cells as saving
     for (const field of Object.keys(changes)) {
-      savingCells.value[`${itemId}_${field}`] = true;
+      savingCells.value[savingCellKey(itemId, field)] = true;
     }
 
     try {
@@ -95,7 +100,7 @@ export function useTableEdits(
         if (field === 'translations') {
           // For full translations update
           await tableApi.updateItem(
-            collection.value,
+            targetCollection,
             itemId,
             'translations',
             {
@@ -105,7 +110,7 @@ export function useTableEdits(
             languageCodeField
           );
         } else {
-          await tableApi.updateItem(collection.value, itemId, field, value, languageCodeField);
+          await tableApi.updateItem(targetCollection, itemId, field, value, languageCodeField);
         }
       }
 
@@ -115,16 +120,15 @@ export function useTableEdits(
       // Refresh the item data
       await getItems();
     } catch (error: any) {
-      const status = error?.response?.status ?? error?.status;
-      const message =
-        status === 403
-          ? 'You do not have permission to update this field'
-          : error?.message || 'Failed to save changes';
-      notificationsStore.add({ type: 'error', title: 'Save failed', text: message });
+      notificationsStore.add({
+        type: 'error',
+        title: SAVE_FAILED_TITLE,
+        text: formatSaveError(error),
+      });
     } finally {
       // Clear saving state
       for (const field of Object.keys(changes)) {
-        delete savingCells.value[`${itemId}_${field}`];
+        delete savingCells.value[savingCellKey(itemId, field)];
       }
     }
   }

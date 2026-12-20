@@ -1,202 +1,206 @@
 <template>
-  <!-- Use InlineEditPopover with TagCell for tag fields -->
-  <InlineEditPopover
-    v-if="!isRelational && shouldUseTagCell"
-    :value="displayValue"
-    :field-key="actualFieldKey"
-    :field-label="field?.name || actualFieldKey"
-    :field-type="field?.type"
-    :interface-type="'tags'"
-    :interface-options="interfaceOptions"
-    :is-editable="isFieldEditableComputed"
-    :permission-denied="permissionDenied"
-    :is-relational="false"
-    :auto-save="false"
-    :saving="saving"
-    :collection="field?.collection ?? ''"
-    :primary-key-value="(item?.id || item?.[primaryKeyField]) ?? undefined"
-    :style="{ textAlign: props.align || 'left' }"
-    :field-support-level="fieldSupportLevel"
-    :edit-mode-active="props.editMode"
-    :field-edit-warning="fieldEditWarning"
-    @update:value="handleUpdate"
-    @save="handleSave"
-    @next-field="navigateToNextCell"
-    @prev-field="navigateToPrevCell"
-  >
-    <template #display="{ value }">
-      <TagCell
-        :value="value"
-        :item="item"
-        :field="actualFieldKey"
-        :edit-mode="props.editMode"
-        :alignment="props.align"
-      />
-    </template>
-  </InlineEditPopover>
-  <!-- Use BooleanToggleCell for boolean fields when directBooleanToggle is enabled -->
-  <BooleanToggleCell
-    v-else-if="!isRelational && shouldUseBooleanToggle"
-    :model-value="displayValue"
-    :collection="field?.collection ?? ''"
-    :primary-key="(item?.[primaryKeyField] || item?.id) ?? ''"
-    :field="actualFieldKey"
-    :disabled="!isFieldEditableComputed"
-    :readonly="!props.editMode"
-    @update:model-value="handleBooleanToggle"
-    @update:success="handleSave"
-  />
-  <!-- Use InlineEditPopover for all other non-relational fields (including date fields) -->
-  <InlineEditPopover
-    v-else-if="!isRelational"
-    :value="displayValue"
-    :field-key="actualFieldKey"
-    :field-label="field?.name || actualFieldKey"
-    :field-type="field?.type"
-    :interface-type="getInterfaceType() || undefined"
-    :interface-options="interfaceOptions"
-    :is-editable="isFieldEditableComputed"
-    :permission-denied="permissionDenied"
-    :is-relational="false"
-    :auto-save="false"
-    :language-code-field="props.languageCodeField"
-    :saving="saving"
-    :collection="field?.collection ?? ''"
-    :primary-key-value="(item?.[primaryKeyField] || item?.id) ?? undefined"
-    :all-translations="item?.translations"
-    :style="{ textAlign: props.align || 'left' }"
-    :field-support-level="fieldSupportLevel"
-    :edit-mode-active="props.editMode"
-    :field-edit-warning="fieldEditWarning"
-    @update:value="handleUpdate"
-    @save="handleSave"
-    @next-field="navigateToNextCell"
-    @prev-field="navigateToPrevCell"
-  >
-    <template #display="{ value }">
-      <!-- Issue #63: a planned many-to-one column shows its planned output; the
-           editor (and `value`) keep the scalar foreign key -->
-      <RelationalPlanCell v-if="plannedOutput" v-bind="plannedOutput" :field="field" />
-      <template v-else>
-        <!-- Use custom ColorCell for color fields -->
-        <ColorCell
-          v-if="
-            field?.interface === 'select-color' ||
-            field?.interface === 'color' ||
-            actualFieldKey.includes('color')
-          "
+  <!-- Issue #61: an eligible relational cell opens the native item drawer in
+       edit mode; every other cell renders exactly the branches below -->
+  <DrawerEditableCell :active="drawerEditable" :saving="saving" @open="openRelationalEditor">
+    <!-- Use InlineEditPopover with TagCell for tag fields -->
+    <InlineEditPopover
+      v-if="!isRelational && shouldUseTagCell"
+      :value="displayValue"
+      :field-key="actualFieldKey"
+      :field-label="field?.name || actualFieldKey"
+      :field-type="field?.type"
+      :interface-type="'tags'"
+      :interface-options="interfaceOptions"
+      :is-editable="isFieldEditableComputed"
+      :permission-denied="permissionDenied"
+      :is-relational="false"
+      :auto-save="false"
+      :saving="saving"
+      :collection="field?.collection ?? ''"
+      :primary-key-value="(item?.id || item?.[primaryKeyField]) ?? undefined"
+      :style="{ textAlign: props.align || 'left' }"
+      :field-support-level="fieldSupportLevel"
+      :edit-mode-active="props.editMode && !drawerEditable"
+      :field-edit-warning="fieldEditWarning"
+      @update:value="handleUpdate"
+      @save="handleSave"
+      @next-field="navigateToNextCell"
+      @prev-field="navigateToPrevCell"
+    >
+      <template #display="{ value }">
+        <TagCell
           :value="value"
           :item="item"
           :field="actualFieldKey"
           :edit-mode="props.editMode"
           :alignment="props.align"
         />
-        <!-- Use custom ImageCell for image fields -->
-        <ImageCell
-          v-else-if="
-            field?.interface === 'file-image' ||
-            field?.interface === 'file' ||
-            field?.interface === 'image' ||
-            (field?.type === 'uuid' &&
-              (actualFieldKey.includes('image') ||
-                actualFieldKey.includes('photo') ||
-                actualFieldKey.includes('picture')))
-          "
-          :value="value"
-          :item="item"
-          :field="actualFieldKey"
-          :alignment="align"
-        />
-        <!-- ABSOLUTE PRIORITY: Resolved display via override → field → heuristic chain -->
-        <!-- Issue #63: an override template is already rendered into `value`
-             (displayValue); re-evaluating it through related-values would read
-             the template tokens off a string. Another stored display (e.g.
-             color) still goes through render-display below. -->
-        <span v-if="rendersOverrideAsText" class="template-display">{{
-          value != null ? String(value) : '—'
-        }}</span>
-        <render-display
-          v-else-if="resolvedDisplay.display !== null"
-          :value="value"
-          :display="resolvedDisplay.display"
-          :options="resolvedDisplay.options"
-          :interface="field?.interface"
-          :interface-options="field?.interfaceOptions"
-          :type="field?.type"
-          :collection="field?.collection"
-          :field="field?.field"
-        />
-        <!-- FALLBACK 1: Custom SelectCell for select-dropdown fields WITHOUT display template -->
-        <SelectCell
-          v-else-if="getInterfaceType() === 'select-dropdown'"
-          :value="value"
-          :options="interfaceOptions"
-          :field="actualFieldKey"
-        />
-        <!-- FALLBACK 2: Custom RelationalCell for relational fields WITHOUT display template -->
-        <RelationalCell
-          v-else-if="isRelationalInterface"
-          :value="value"
-          :field="actualFieldKey"
-          :item="item"
-          :primary-key-field-name="primaryKeyField"
-        />
-        <!-- FINAL FALLBACK: Raw value display for fields without any special handling -->
-        <span v-else class="raw-value">
-          {{ value != null ? String(value) : '—' }}
-        </span>
       </template>
-    </template>
-  </InlineEditPopover>
-
-  <!-- Issue #63: display-only relational column (e.g. special m2o) rendered from its column plan -->
-  <div
-    v-else-if="plannedOutput"
-    class="editable-cell relational"
-    :style="{ textAlign: props.align || 'left' }"
-  >
-    <RelationalPlanCell v-bind="plannedOutput" :field="field" />
-  </div>
-
-  <!-- M2A: render each junction row, with a block icon for rows whose target
-       collection the current user cannot read -->
-  <div
-    v-else-if="isM2AField"
-    class="editable-cell relational"
-    :style="{ textAlign: props.align || 'left' }"
-  >
-    <span v-if="m2aSegments.length === 0" class="template-display">—</span>
-    <span v-else class="template-display">
-      <template v-for="(seg, i) in m2aSegments" :key="i">
-        <span v-if="i > 0">, </span>
-        <v-icon
-          v-if="isBlockedSegment(seg)"
-          v-tooltip="`No permission to read ${seg.collection}`"
-          name="block"
-          x-small
-          class="m2a-blocked-icon"
-        />
-        <span v-else>{{ seg.text }}</span>
+    </InlineEditPopover>
+    <!-- Use BooleanToggleCell for boolean fields when directBooleanToggle is enabled -->
+    <BooleanToggleCell
+      v-else-if="!isRelational && shouldUseBooleanToggle"
+      :model-value="displayValue"
+      :collection="field?.collection ?? ''"
+      :primary-key="(item?.[primaryKeyField] || item?.id) ?? ''"
+      :field="actualFieldKey"
+      :disabled="!isFieldEditableComputed"
+      :readonly="!props.editMode"
+      @update:model-value="handleBooleanToggle"
+      @update:success="handleSave"
+    />
+    <!-- Use InlineEditPopover for all other non-relational fields (including date fields) -->
+    <InlineEditPopover
+      v-else-if="!isRelational"
+      :value="displayValue"
+      :field-key="actualFieldKey"
+      :field-label="field?.name || actualFieldKey"
+      :field-type="field?.type"
+      :interface-type="getInterfaceType() || undefined"
+      :interface-options="interfaceOptions"
+      :is-editable="isFieldEditableComputed"
+      :permission-denied="permissionDenied"
+      :is-relational="false"
+      :auto-save="false"
+      :language-code-field="props.languageCodeField"
+      :saving="saving"
+      :collection="field?.collection ?? ''"
+      :primary-key-value="(item?.[primaryKeyField] || item?.id) ?? undefined"
+      :all-translations="item?.translations"
+      :style="{ textAlign: props.align || 'left' }"
+      :field-support-level="fieldSupportLevel"
+      :edit-mode-active="props.editMode && !drawerEditable"
+      :field-edit-warning="fieldEditWarning"
+      @update:value="handleUpdate"
+      @save="handleSave"
+      @next-field="navigateToNextCell"
+      @prev-field="navigateToPrevCell"
+    >
+      <template #display="{ value }">
+        <!-- Issue #63: a planned many-to-one column shows its planned output; the
+             editor (and `value`) keep the scalar foreign key -->
+        <RelationalPlanCell v-if="plannedOutput" v-bind="plannedOutput" :field="field" />
+        <template v-else>
+          <!-- Use custom ColorCell for color fields -->
+          <ColorCell
+            v-if="
+              field?.interface === 'select-color' ||
+              field?.interface === 'color' ||
+              actualFieldKey.includes('color')
+            "
+            :value="value"
+            :item="item"
+            :field="actualFieldKey"
+            :edit-mode="props.editMode"
+            :alignment="props.align"
+          />
+          <!-- Use custom ImageCell for image fields -->
+          <ImageCell
+            v-else-if="
+              field?.interface === 'file-image' ||
+              field?.interface === 'file' ||
+              field?.interface === 'image' ||
+              (field?.type === 'uuid' &&
+                (actualFieldKey.includes('image') ||
+                  actualFieldKey.includes('photo') ||
+                  actualFieldKey.includes('picture')))
+            "
+            :value="value"
+            :item="item"
+            :field="actualFieldKey"
+            :alignment="align"
+          />
+          <!-- ABSOLUTE PRIORITY: Resolved display via override → field → heuristic chain -->
+          <!-- Issue #63: an override template is already rendered into `value`
+               (displayValue); re-evaluating it through related-values would read
+               the template tokens off a string. Another stored display (e.g.
+               color) still goes through render-display below. -->
+          <span v-if="rendersOverrideAsText" class="template-display">{{
+            value != null ? String(value) : '—'
+          }}</span>
+          <render-display
+            v-else-if="resolvedDisplay.display !== null"
+            :value="value"
+            :display="resolvedDisplay.display"
+            :options="resolvedDisplay.options"
+            :interface="field?.interface"
+            :interface-options="field?.interfaceOptions"
+            :type="field?.type"
+            :collection="field?.collection"
+            :field="field?.field"
+          />
+          <!-- FALLBACK 1: Custom SelectCell for select-dropdown fields WITHOUT display template -->
+          <SelectCell
+            v-else-if="getInterfaceType() === 'select-dropdown'"
+            :value="value"
+            :options="interfaceOptions"
+            :field="actualFieldKey"
+          />
+          <!-- FALLBACK 2: Custom RelationalCell for relational fields WITHOUT display template -->
+          <RelationalCell
+            v-else-if="isRelationalInterface"
+            :value="value"
+            :field="actualFieldKey"
+            :item="item"
+            :primary-key-field-name="primaryKeyField"
+          />
+          <!-- FINAL FALLBACK: Raw value display for fields without any special handling -->
+          <span v-else class="raw-value">
+            {{ value != null ? String(value) : '—' }}
+          </span>
+        </template>
       </template>
-    </span>
-  </div>
+    </InlineEditPopover>
 
-  <!-- ABSOLUTE PRIORITY: Display templates for relational fields -->
-  <div
-    v-else-if="resolvedDisplay.display !== null"
-    class="editable-cell relational"
-    :style="{ textAlign: props.align || 'left' }"
-  >
-    <!-- Direct Display Value (already rendered in computed) -->
-    <span class="template-display">{{ displayValue }}</span>
-  </div>
+    <!-- Issue #63: relational column rendered from its column plan (e.g. special m2o); drawer-editable when eligible, otherwise display-only -->
+    <div
+      v-else-if="plannedOutput"
+      class="editable-cell relational"
+      :style="{ textAlign: props.align || 'left' }"
+    >
+      <RelationalPlanCell v-bind="plannedOutput" :field="field" />
+    </div>
 
-  <!-- FALLBACK: Display only for relational fields without display templates -->
-  <div v-else class="editable-cell relational" :style="{ textAlign: props.align || 'left' }">
-    <span class="raw-value">
-      {{ displayValue != null ? String(displayValue) : '—' }}
-    </span>
-  </div>
+    <!-- M2A: render each junction row, with a block icon for rows whose target
+         collection the current user cannot read -->
+    <div
+      v-else-if="isM2AField"
+      class="editable-cell relational"
+      :style="{ textAlign: props.align || 'left' }"
+    >
+      <span v-if="m2aSegments.length === 0" class="template-display">—</span>
+      <span v-else class="template-display">
+        <template v-for="(seg, i) in m2aSegments" :key="i">
+          <span v-if="i > 0">, </span>
+          <v-icon
+            v-if="isBlockedSegment(seg)"
+            v-tooltip="`No permission to read ${seg.collection}`"
+            name="block"
+            x-small
+            class="m2a-blocked-icon"
+          />
+          <span v-else>{{ seg.text }}</span>
+        </template>
+      </span>
+    </div>
+
+    <!-- ABSOLUTE PRIORITY: Display templates for relational fields -->
+    <div
+      v-else-if="resolvedDisplay.display !== null"
+      class="editable-cell relational"
+      :style="{ textAlign: props.align || 'left' }"
+    >
+      <!-- Direct Display Value (already rendered in computed) -->
+      <span class="template-display">{{ displayValue }}</span>
+    </div>
+
+    <!-- FALLBACK: Display only for relational fields without display templates -->
+    <div v-else class="editable-cell relational" :style="{ textAlign: props.align || 'left' }">
+      <span class="raw-value">
+        {{ displayValue != null ? String(displayValue) : '—' }}
+      </span>
+    </div>
+  </DrawerEditableCell>
 </template>
 
 <script lang="ts" setup>
@@ -212,7 +216,14 @@ import RelationalCell from './CellRenderers/RelationalCell.vue';
 import ColorCell from './CellRenderers/ColorCell.vue';
 import RelationalPlanCell from './CellRenderers/RelationalPlanCell.vue';
 import TagCell from './TagCell.vue';
-import { isFieldEditable, getFieldEditWarning, getFieldSupportLevel } from '../utils/fieldSupport';
+import DrawerEditableCell from './DrawerEditableCell.vue';
+import {
+  isFieldEditable,
+  getFieldEditWarning,
+  getFieldSupportLevel,
+  isRelationalColumn,
+} from '../utils/fieldSupport';
+import { isUsablePrimaryKey } from '../utils/relationalDrawer';
 import { pickHeuristic, isM2A } from '../utils/displayHeuristics';
 import { resolveM2ARelation } from '../utils/resolveM2ARelation';
 import { buildM2ASegments, isBlockedSegment, type M2ASegment } from '../utils/buildM2ASegments';
@@ -257,6 +268,8 @@ const props = defineProps<{
   relationalPlan?: RelationalColumnPlan;
   /** Issue #63: the raw foreign key of a planned column (read from its FK alias). */
   foreignKey?: unknown;
+  /** Issue #61: the table allows this column to open the relational drawer (incl. the view check). */
+  relationalEditable?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -264,6 +277,7 @@ const emit = defineEmits<{
   save: [];
   'navigate-next': [];
   'navigate-prev': [];
+  'open-relational-editor': [primaryKey: string | number, field: string];
 }>();
 
 // Simple cache for relational objects - only cache on mount to avoid corruption
@@ -716,23 +730,15 @@ const shouldUseBooleanToggle = computed(() => {
 });
 
 // Check if field is relational
-const isRelational = computed(() => {
-  if (!props.field) return false;
+const isRelational = computed<boolean>(() => isRelationalColumn(props.field, actualFieldKey.value));
 
-  // Translation fields should be editable even though they use dot notation
-  if (actualFieldKey.value.startsWith('translations.')) {
-    return false; // Allow editing of translation fields
-  }
-
-  // Check for relational special flags
-  const special = props.field.meta?.special;
-  if (Array.isArray(special)) {
-    return special.some((s) => ['m2o', 'o2m', 'm2m', 'm2a'].includes(s));
-  }
-
-  // Check if field key contains dot notation (nested field)
-  return actualFieldKey.value.includes('.');
-});
+/**
+ * Issue #61: the column may open the relational drawer and this row has a
+ * persisted primary key (a key dropped by permissions or an unsaved row opens nothing).
+ */
+const drawerEditable = computed<boolean>(
+  () => props.relationalEditable === true && isUsablePrimaryKey(props.item?.[primaryKeyField.value])
+);
 
 // Check if field has a relational interface
 const isRelationalInterface = computed(() => {
@@ -825,6 +831,12 @@ function handleSave(value?: any) {
     handleUpdate(value);
   }
   emit('save');
+}
+
+function openRelationalEditor(): void {
+  const primaryKey: unknown = props.item?.[primaryKeyField.value];
+  if (!isUsablePrimaryKey(primaryKey)) return;
+  emit('open-relational-editor', primaryKey, actualFieldKey.value);
 }
 
 function navigateToNextCell() {
