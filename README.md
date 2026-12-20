@@ -156,6 +156,18 @@ only that field, with the field's configured interface. Saving sends one `PATCH`
 that field; the table then reloads (an active filter can hide the changed row). Cancelling
 sends no `PATCH` for the field; with unsaved changes Directus asks before discarding.
 
+**Names instead of ids in the drawer:** the drawer uses the same field interface as the item
+page, not the table's column display. If it lists only ids, set a display template on the
+related collection (Settings > Data Model > the collection > Display Template, e.g.
+`{{name}}`); for many-to-any, set it on every target collection. This applies to the built-in
+relation lists and the many-to-one dropdown:
+- For many-to-one, one-to-many, many-to-many and files, a display template in the field's
+  interface options takes precedence.
+- Many-to-many and files check the junction collection's template before the related
+  collection's.
+- A one-to-many or many-to-many interface with the Table layout shows the columns chosen in
+  its interface options instead.
+
 Eligible top-level relations open the drawer. Existing inline editors keep precedence
 (e.g. a foreign key without a relational `special` flag and with a plain `input` interface
 stays inline). Audit and read-only fields are excluded, also for admins (e.g.
